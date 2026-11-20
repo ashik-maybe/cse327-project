@@ -166,7 +166,7 @@ export type CaseIntakeInput = {
 
 export type TriageInput = { text: string }
 
-export type AnonymizeInput = { text: string; useGemini?: boolean }
+export type AnonymizeInput = { text: string; useAi?: boolean }
 
 export const aiApi = {
   caseIntake: (body: CaseIntakeInput) =>

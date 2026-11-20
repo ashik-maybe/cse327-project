@@ -15,9 +15,13 @@ export const aiRoute = new Elysia({ prefix: "/api/ai" })
         set.status = 400;
         return { error: { message: message === "SAMPLE_NOT_FOUND" ? "Unknown sampleId" : "Provide banglaText, sampleId or audio", code: "VALIDATION_ERROR" } };
       }
-      if (message === "AUDIO_REQUIRES_GEMINI") {
+      if (message === "AUDIO_REQUIRES_AI") {
         set.status = 400;
-        return { error: { message: "Audio intake requires GEMINI_API_KEY; use banglaText or sampleId", code: "AI_UNAVAILABLE" } };
+        return { error: { message: "Audio intake requires a configured AI endpoint; use banglaText or sampleId", code: "AI_UNAVAILABLE" } };
+      }
+      if (message === "AUDIO_FORMAT_UNSUPPORTED") {
+        set.status = 400;
+        return { error: { message: "Audio intake supports wav or mp3; use banglaText or sampleId", code: "VALIDATION_ERROR" } };
       }
       throw error;
     }
@@ -29,7 +33,7 @@ export const aiRoute = new Elysia({ prefix: "/api/ai" })
   .post("/anonymize", ({ body, user }: any) => {
     requireUser(user);
     const input = anonymizeSchema.parse(body);
-    return anonymize(input.text, input.useGemini);
+    return anonymize(input.text, input.useAi);
   }, { body: t.Any() })
   .post("/follow-up", ({ body, user }: any) => {
     requireUser(user);

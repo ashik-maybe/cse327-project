@@ -28,6 +28,10 @@ services:
       SESSION_SECRET: change_this_in_production
       CORS_ORIGIN: http://localhost:3000
       AUTH_COOKIE_NAME: campbridge_session
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
     depends_on:
       db:
         condition: service_healthy

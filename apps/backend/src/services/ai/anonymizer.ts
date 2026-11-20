@@ -1,9 +1,9 @@
-import { anonymizeCleanupWithGemini, hasGeminiKey } from "./gemini.provider";
+import { anonymizeCleanupWithRemote, hasRemoteConfig } from "./openai.provider";
 
 export type AnonymizeResult = {
   anonymizedText: string;
   redactionCount: number;
-  provider: "regex" | "regex+gemini";
+  provider: "regex" | "regex+remote";
 };
 
 const REDACTION_PATTERNS: RegExp[] = [
@@ -26,12 +26,12 @@ export function redactWithRegex(text: string): { text: string; count: number } {
   return { text: out, count };
 }
 
-export async function anonymizeText(text: string, useGemini = true): Promise<AnonymizeResult> {
+export async function anonymizeText(text: string, useRemote = true): Promise<AnonymizeResult> {
   const { text: regexText, count } = redactWithRegex(text);
-  if (useGemini && hasGeminiKey()) {
+  if (useRemote && hasRemoteConfig()) {
     try {
-      const cleaned = await anonymizeCleanupWithGemini(regexText);
-      if (cleaned) return { anonymizedText: cleaned, redactionCount: count, provider: "regex+gemini" };
+      const cleaned = await anonymizeCleanupWithRemote(regexText);
+      if (cleaned) return { anonymizedText: cleaned, redactionCount: count, provider: "regex+remote" };
     } catch {
       // fall through to regex-only result
     }

@@ -46,3 +46,17 @@ the seeded demo data lives in the `db_data` volume and persists between runs.
 
 `BACKEND_URL` is baked into the web build (default `http://api:4000`), so a
 change to the API host requires rebuilding the `web` image.
+
+## AI (optional)
+
+AI endpoints work without credentials using a deterministic fallback. To use a
+remote model, point the backend at any OpenAI-compatible endpoint:
+
+```bash
+AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+AI_API_KEY=...
+AI_MODEL=...
+```
+
+Gemini is one option; OpenAI, Ollama, vLLM and similar services work with the
+same configuration. `GEMINI_API_KEY` / `GEMINI_MODEL` are accepted as aliases.

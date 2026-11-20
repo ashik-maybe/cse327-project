@@ -4,15 +4,15 @@ import {
   triageWithFallback,
 } from "./fallback.provider";
 import {
-  followUpWithGemini,
-  hasGeminiKey,
-  intakeAudioWithGemini,
-  intakeWithGemini,
-  triageWithGemini,
-} from "./gemini.provider";
+  followUpWithRemote,
+  hasRemoteConfig,
+  intakeAudioWithRemote,
+  intakeWithRemote,
+  triageWithRemote,
+} from "./openai.provider";
 import { anonymizeText } from "./anonymizer";
 
-export type AiProvider = "gemini" | "fallback" | "regex" | "regex+gemini" | "sample";
+export type AiProvider = "remote" | "fallback" | "regex" | "regex+remote" | "sample";
 
 export type CaseIntakeInput = {
   banglaText?: string;
@@ -28,7 +28,7 @@ export type TriageFields = {
   nextContact: string;
 };
 
-// Stable demo fixtures so the demo works with no GEMINI_API_KEY configured.
+// Stable demo fixtures so the demo works with no remote AI configured.
 const SAMPLE_FIXTURES: Record<string, { banglaText: string; englishSummary: string } & TriageFields> = {
   "sample-1": {
     banglaText: "আমার পরিবারের ঘরের ছাউনি ভেঙে গেছে। বৃষ্টিতে সব ভিজে যাচ্ছে, ছোট বাচ্চাদের সাথে ছিলাম।",
@@ -76,18 +76,19 @@ export async function caseIntake(input: CaseIntakeInput) {
   }
 
   if (input.audioBase64 && !input.banglaText) {
-    if (!hasGeminiKey()) throw new Error("AUDIO_REQUIRES_GEMINI");
+    if (!hasRemoteConfig()) throw new Error("AUDIO_REQUIRES_AI");
     try {
-      const result = await intakeAudioWithGemini(input.audioBase64, input.audioMimeType ?? "audio/webm");
+      const result = await intakeAudioWithRemote(input.audioBase64, input.audioMimeType ?? "audio/webm");
       return {
         englishSummary: result.englishSummary,
         category: result.category,
         urgency: result.urgency,
         nextContact: result.nextContact,
         originalText: result.transcript,
-        provider: "gemini" as const,
+        provider: "remote" as const,
       };
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === "AUDIO_FORMAT_UNSUPPORTED") throw error;
       return {
         englishSummary: "Audio received but could not be transcribed; please capture a text note.",
         category: "other",
@@ -102,10 +103,10 @@ export async function caseIntake(input: CaseIntakeInput) {
   const text = (input.banglaText ?? "").trim();
   if (!text) throw new Error("TEXT_REQUIRED");
 
-  if (hasGeminiKey()) {
+  if (hasRemoteConfig()) {
     try {
-      const result = await intakeWithGemini(text);
-      return { ...result, originalText: text, provider: "gemini" as const };
+      const result = await intakeWithRemote(text);
+      return { ...result, originalText: text, provider: "remote" as const };
     } catch {
       // fall through to deterministic fallback
     }
@@ -120,10 +121,10 @@ export async function caseIntake(input: CaseIntakeInput) {
 }
 
 export async function triage(text: string) {
-  if (hasGeminiKey()) {
+  if (hasRemoteConfig()) {
     try {
-      const result = await triageWithGemini(text);
-      return { ...result, provider: "gemini" as const };
+      const result = await triageWithRemote(text);
+      return { ...result, provider: "remote" as const };
     } catch {
       // fall through to deterministic fallback
     }
@@ -131,17 +132,17 @@ export async function triage(text: string) {
   return { ...triageWithFallback(text), provider: "fallback" as const };
 }
 
-export async function anonymize(text: string, useGemini?: boolean) {
-  return anonymizeText(text, useGemini ?? true);
+export async function anonymize(text: string, useRemote?: boolean) {
+  return anonymizeText(text, useRemote ?? true);
 }
 
 export async function followUp(summary?: string, category?: string) {
   const basis = summary ?? (category ? `Case category: ${category}` : "");
   if (basis) {
-    if (hasGeminiKey()) {
+    if (hasRemoteConfig()) {
       try {
-        const suggestion = await followUpWithGemini(basis);
-        if (suggestion) return { suggestion, provider: "gemini" as const };
+        const suggestion = await followUpWithRemote(basis);
+        if (suggestion) return { suggestion, provider: "remote" as const };
       } catch {
         // fall through to deterministic fallback
       }

@@ -55,9 +55,9 @@ export const SERVICE_CATEGORIES = {
 } as const;
 
 export const AI_PROVIDERS = {
-  gemini: "gemini",
+  remote: "remote",
   fallback: "fallback",
   regex: "regex",
-  regex_plus_gemini: "regex+gemini",
+  regex_plus_remote: "regex+remote",
   sample: "sample",
 } as const;
