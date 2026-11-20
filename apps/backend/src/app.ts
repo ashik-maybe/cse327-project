@@ -11,6 +11,7 @@ import { servicePointsRoute } from "./routes/service-points";
 import { usersRoute } from "./routes/users";
 import { getAuthenticatedUser } from "./middleware/auth";
 import { cookieValue } from "./utils/session";
+import { AppError, knownError } from "./utils/errors";
 import { env } from "./env";
 
 export const app = new Elysia()
@@ -27,22 +28,18 @@ export const app = new Elysia()
       set.status = 400;
       return { error: { message: error.issues[0]?.message ?? "Invalid input", code: "VALIDATION_ERROR" } };
     }
-    if (error instanceof Error && error.message === "UNAUTHORIZED") {
-      set.status = 401;
-      return { error: { message: "Authentication required", code: "UNAUTHORIZED" } };
+    if (error instanceof AppError) {
+      set.status = error.status;
+      return { error: { message: error.message, code: error.code } };
     }
-    if (error instanceof Error && error.message === "FORBIDDEN") {
-      set.status = 403;
-      return { error: { message: "Insufficient permissions", code: "FORBIDDEN" } };
+    if (error instanceof Error) {
+      const known = knownError(error.message);
+      if (known) {
+        set.status = known.status;
+        return { error: { message: known.message, code: error.message } };
+      }
     }
-    if (error instanceof Error && error.message === "INVALID_CREDENTIALS") {
-      set.status = 401;
-      return { error: { message: "Invalid credentials", code: "INVALID_CREDENTIALS" } };
-    }
-    if (error instanceof Error && error.message === "INVALID_ASSIGNEE") {
-      set.status = 400;
-      return { error: { message: "Assignee must be a volunteer", code: "INVALID_ASSIGNEE" } };
-    }
+    console.error("Unhandled API error", error);
     set.status = 500;
     return { error: { message: "Internal server error", code: "INTERNAL_ERROR" } };
   })
