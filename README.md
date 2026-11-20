@@ -32,3 +32,17 @@ Press `Ctrl+C` to stop them and PostgreSQL; the database volume is preserved.
 
 Open <http://localhost:3000>. The API runs at
 <http://localhost:4000>.
+
+## Containers
+
+Build and run the full stack with Podman:
+
+```bash
+podman compose -f podman-compose.yml up --build
+```
+
+Open <http://localhost:3000>. The API container applies migrations on start;
+the seeded demo data lives in the `db_data` volume and persists between runs.
+
+`BACKEND_URL` is baked into the web build (default `http://api:4000`), so a
+change to the API host requires rebuilding the `web` image.
