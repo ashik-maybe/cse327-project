@@ -2,6 +2,9 @@ import type { CreateCaseInput, CreateServicePointInput, DashboardSummary, Safety
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api"
 
+/** Dispatched when an authenticated request is rejected with 401. */
+export const SESSION_EXPIRED_EVENT = "campbridge:session-expired"
+
 export class ApiError extends Error {
   code: string
   status: number
@@ -55,6 +58,10 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   if (!res.ok) {
     const message = data?.error?.message ?? "Request failed"
     const code = data?.error?.code ?? "UNKNOWN"
+    // Auth endpoints handle 401 themselves (inline form errors, logged-out /me).
+    if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+    }
     throw new ApiError(message, code, res.status)
   }
 

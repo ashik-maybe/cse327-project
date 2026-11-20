@@ -1,8 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { useRouter } from "next/navigation"
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query"
 import { AuthProvider, useAuth } from "./auth"
+import { SESSION_EXPIRED_EVENT } from "./api"
 import { replayPendingCases } from "./offline"
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -41,6 +43,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={client}>
       <AuthProvider>
         <LoginReplay />
+        <SessionExpiredRedirect />
         {children}
       </AuthProvider>
     </QueryClientProvider>
@@ -59,6 +62,22 @@ function LoginReplay() {
       void replayPendingCases().catch(() => {})
     }
   }, [userId])
+
+  return null
+}
+
+function SessionExpiredRedirect() {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    const onExpired = () => {
+      queryClient.clear()
+      router.replace("/login")
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+  }, [router, queryClient])
 
   return null
 }
