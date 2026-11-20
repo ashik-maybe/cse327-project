@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import Dexie, { type Table } from "dexie"
 import type { CreateCaseInput } from "@campbridge/shared"
 import { ApiError, casesApi } from "./api"
@@ -95,6 +96,34 @@ export async function listPendingUpdates(): Promise<PendingCaseUpdate[]> {
 export async function removePendingUpdate(id: string): Promise<void> {
   await getDb().pendingUpdates.delete(id)
   notifyPendingCasesChanged()
+}
+
+/** Live count of queued case creates plus queued case updates. */
+export function usePendingCount(): number {
+  const [count, setCount] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    const refresh = () => {
+      Promise.all([listPendingCases(), listPendingUpdates()])
+        .then(([cases, updates]) => {
+          if (!cancelled) setCount(cases.length + updates.length)
+        })
+        .catch(() => {
+          if (!cancelled) setCount(0)
+        })
+    }
+    refresh()
+    window.addEventListener(PENDING_CASES_EVENT, refresh)
+    window.addEventListener("online", refresh)
+    return () => {
+      cancelled = true
+      window.removeEventListener(PENDING_CASES_EVENT, refresh)
+      window.removeEventListener("online", refresh)
+    }
+  }, [])
+
+  return count
 }
 
 let replayInFlight: Promise<{ synced: number; remaining: number }> | null = null

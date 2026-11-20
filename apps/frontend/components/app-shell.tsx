@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, useSyncExternalStore, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { SignOut, FirstAid } from "@phosphor-icons/react"
@@ -10,7 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { DesktopNav, MobileNav } from "@/components/app-nav"
 import { useAuth } from "@/lib/auth"
 import { authApi } from "@/lib/api"
-import { listPendingCases, listPendingUpdates, PENDING_CASES_EVENT } from "@/lib/offline"
+import { usePendingCount } from "@/lib/offline"
 
 function subscribeOnlineStatus(callback: () => void) {
   window.addEventListener("online", callback)
@@ -38,28 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const isOnline = useSyncExternalStore(subscribeOnlineStatus, getOnlineSnapshot, getOnlineServerSnapshot)
-  const [pendingCount, setPendingCount] = useState(0)
-
-  useEffect(() => {
-    let cancelled = false
-    const refresh = () => {
-      Promise.all([listPendingCases(), listPendingUpdates()])
-        .then(([cases, updates]) => {
-          if (!cancelled) setPendingCount(cases.length + updates.length)
-        })
-        .catch(() => {
-          if (!cancelled) setPendingCount(0)
-        })
-    }
-    refresh()
-    window.addEventListener(PENDING_CASES_EVENT, refresh)
-    window.addEventListener("online", refresh)
-    return () => {
-      cancelled = true
-      window.removeEventListener(PENDING_CASES_EVENT, refresh)
-      window.removeEventListener("online", refresh)
-    }
-  }, [])
+  const pendingCount = usePendingCount()
 
   useEffect(() => {
     if (!isLoading && !user) router.replace("/login")

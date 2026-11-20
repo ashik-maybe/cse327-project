@@ -1,6 +1,6 @@
 "use client"
 
-import { useDeferredValue, useEffect, useState } from "react"
+import { useDeferredValue, useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { MagnifyingGlass, Plus, MapPin, CaretLeft, CaretRight } from "@phosphor-icons/react"
@@ -18,7 +18,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { CategoryLabel, StatusBadge, UrgencyBadge } from "@/components/case-badges"
 import { useAuth } from "@/lib/auth"
 import { casesApi, type CaseRecord } from "@/lib/api"
-import { listPendingCases, listPendingUpdates, PENDING_CASES_EVENT } from "@/lib/offline"
+import { usePendingCount } from "@/lib/offline"
 
 const PAGE_SIZE = 10
 
@@ -67,28 +67,7 @@ export default function CasesPage() {
   const [urgency, setUrgency] = useState<string>("all")
   const [category, setCategory] = useState<string>("all")
   const [page, setPage] = useState(1)
-  const [pendingCount, setPendingCount] = useState(0)
-
-  useEffect(() => {
-    let cancelled = false
-    const refresh = () => {
-      Promise.all([listPendingCases(), listPendingUpdates()])
-        .then(([cases, updates]) => {
-          if (!cancelled) setPendingCount(cases.length + updates.length)
-        })
-        .catch(() => {
-          if (!cancelled) setPendingCount(0)
-        })
-    }
-    refresh()
-    window.addEventListener(PENDING_CASES_EVENT, refresh)
-    window.addEventListener("online", refresh)
-    return () => {
-      cancelled = true
-      window.removeEventListener(PENDING_CASES_EVENT, refresh)
-      window.removeEventListener("online", refresh)
-    }
-  }, [])
+  const pendingCount = usePendingCount()
 
   const deferredQ = useDeferredValue(q)
   const scope = user?.role === "team_lead" ? "team" : "mine"
