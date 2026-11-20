@@ -25,7 +25,8 @@ services:
     environment:
       DATABASE_URL: postgres://campbridge:campbridge@db:5432/campbridge
       PORT: "4000"
-      SESSION_SECRET: change_this_in_production
+      # local demo only; override for anything public
+      SESSION_SECRET: campbridge-development-secret
       CORS_ORIGIN: http://localhost:3000
       AUTH_COOKIE_NAME: campbridge_session
       AI_BASE_URL: ${AI_BASE_URL:-}

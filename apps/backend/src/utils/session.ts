@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { env } from "../env";
 
-const SESSION_SECRET = process.env.SESSION_SECRET ?? "campbridge-development-secret";
+const SESSION_SECRET = env.sessionSecret;
 
 function signature(userId: string) {
   return createHmac("sha256", SESSION_SECRET).update(userId).digest("base64url");

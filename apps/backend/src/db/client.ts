@@ -1,8 +1,8 @@
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
+import { env } from "../env";
 
-const databaseUrl = process.env.DATABASE_URL ?? "postgres://campbridge:campbridge@localhost:5432/campbridge";
-const client = postgres(databaseUrl);
+const client = postgres(env.databaseUrl);
 export const dbClient = drizzle(client, { schema });
 export const closeDb = () => client.end();

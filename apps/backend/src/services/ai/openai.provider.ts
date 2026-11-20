@@ -1,5 +1,6 @@
 import { followUpPrompt, intakeAudioPrompt, intakePrompt, triagePrompt, anonymizeCleanupPrompt } from "./prompts";
 import { NEXT_CONTACT_BY_CATEGORY, type TriageResult } from "./fallback.provider";
+import { env } from "../../env";
 
 type RemoteConfig = {
   enabled: boolean;
@@ -10,16 +11,12 @@ type RemoteConfig = {
 };
 
 function remoteConfig(): RemoteConfig {
-  const baseUrl = (process.env.AI_BASE_URL ?? "").trim().replace(/\/+$/, "");
-  const apiKey = (process.env.AI_API_KEY ?? process.env.GEMINI_API_KEY ?? "").trim();
-  const model = (process.env.AI_MODEL ?? process.env.GEMINI_MODEL ?? "").trim();
-  const provider = (process.env.AI_PROVIDER ?? "auto").trim().toLowerCase();
   return {
-    enabled: provider !== "fallback" && Boolean(baseUrl && apiKey && model),
-    baseUrl,
-    apiKey,
-    model,
-    timeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 10000),
+    enabled: env.aiProvider !== "fallback" && Boolean(env.aiBaseUrl && env.aiApiKey && env.aiModel),
+    baseUrl: env.aiBaseUrl,
+    apiKey: env.aiApiKey,
+    model: env.aiModel,
+    timeoutMs: env.aiTimeoutMs,
   };
 }
 
