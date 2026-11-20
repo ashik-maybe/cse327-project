@@ -12,9 +12,11 @@
     "frontend:dev": "cd apps/frontend && bun run dev",
     "db:generate": "cd apps/backend && bun run db:generate",
     "db:migrate": "cd apps/backend && bun run db:migrate",
-    "db:seed": "cd apps/backend && bun run db:seed"
+    "db:seed": "cd apps/backend && bun run db:seed",
+    "verify": "cd packages/shared && bun run typecheck && cd ../../apps/backend && bun run typecheck && cd ../frontend && bun run typecheck && bun run lint"
   },
   "dependencies": {
     "@campbridge/shared": "workspace:*"
-  }
+  },
+  "packageManager": "bun@1.4.5"
 }

@@ -2,7 +2,7 @@
   "name": "backend",
   "version": "1.0.50",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "db:migrate": "drizzle-kit migrate --config drizzle.config.ts",
     "db:seed": "bun run src/db/seed.ts",
@@ -19,7 +19,8 @@
   "devDependencies": {
     "bun-types": "latest",
     "drizzle-kit": "latest",
-    "@types/bcryptjs": "^2.4.0"
+    "@types/bcryptjs": "^2.4.0",
+    "typescript": "^5"
   },
   "module": "src/index.js"
 }
