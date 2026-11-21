@@ -5,6 +5,7 @@ import { addCaseNote, createCase, getCase, listCaseNotes, listCases, updateCase 
 import { requireUser } from "../middleware/role";
 
 const caseQuerySchema = z.object({
+  scope: z.enum(["mine", "team"]).optional(),
   status: z.enum(["new", "in_progress", "referred", "resolved"]).optional(),
   urgency: z.enum(["low", "medium", "high", "critical"]).optional(),
   category: z.enum(["shelter", "protection", "food", "wash", "health", "other"]).optional(),

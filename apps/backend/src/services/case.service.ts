@@ -6,12 +6,16 @@ import { AppError } from "../utils/errors";
 
 type User = { id: string; role: string };
 
-function accessCondition(user: User) {
-  return user.role === "team_lead" ? undefined : or(eq(cases.createdBy, user.id), eq(cases.assignedTo, user.id));
+function accessCondition(user: User, scope?: "mine" | "team") {
+  if (user.role === "team_lead") {
+    return scope === "mine" ? or(eq(cases.createdBy, user.id), eq(cases.assignedTo, user.id)) : undefined;
+  }
+  return or(eq(cases.createdBy, user.id), eq(cases.assignedTo, user.id));
 }
 
 export async function listCases(
   filters: {
+    scope?: "mine" | "team";
     status?: string;
     urgency?: string;
     category?: string;
@@ -23,9 +27,9 @@ export async function listCases(
   },
   user: User
 ) {
-  const { status, urgency, category, assignedTo, createdBy, q, page = 1, limit = 20 } = filters;
+  const { scope, status, urgency, category, assignedTo, createdBy, q, page = 1, limit = 20 } = filters;
   const conditions = [
-    accessCondition(user),
+    accessCondition(user, scope),
     status ? eq(cases.status, status as typeof cases.status.enumValues[number]) : undefined,
     urgency ? eq(cases.urgency, urgency as typeof cases.urgency.enumValues[number]) : undefined,
     category ? eq(cases.category, category as typeof cases.category.enumValues[number]) : undefined,
