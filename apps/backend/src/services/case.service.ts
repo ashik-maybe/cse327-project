@@ -46,23 +46,35 @@ export async function listCases(
 }
 
 export async function createCase(input: CreateCaseInput, userId: string) {
-  if (input.clientId) {
-    const [existing] = await dbClient
-      .select()
-      .from(cases)
-      .where(and(eq(cases.clientId, input.clientId), eq(cases.createdBy, userId)))
-      .limit(1);
+  const clientId = input.clientId?.trim() || undefined;
+  if (clientId) {
+    const existing = await findCaseByClientId(clientId, userId);
     if (existing) return { case: existing, created: false };
   }
   const [caseRecord] = await dbClient
     .insert(cases)
     .values({
       ...input,
+      clientId,
       createdBy: userId,
       clientCreatedAt: input.clientCreatedAt ? new Date(input.clientCreatedAt) : undefined,
     })
+    .onConflictDoNothing({ target: [cases.createdBy, cases.clientId] })
     .returning();
-  return { case: caseRecord, created: true };
+  if (caseRecord) return { case: caseRecord, created: true };
+  // Another request won the race; return the row it inserted.
+  const existing = clientId ? await findCaseByClientId(clientId, userId) : null;
+  if (!existing) throw new Error("CASE_CONFLICT");
+  return { case: existing, created: false };
+}
+
+async function findCaseByClientId(clientId: string, userId: string) {
+  const [existing] = await dbClient
+    .select()
+    .from(cases)
+    .where(and(eq(cases.clientId, clientId), eq(cases.createdBy, userId)))
+    .limit(1);
+  return existing ?? null;
 }
 
 export async function getCase(id: string, user: User) {

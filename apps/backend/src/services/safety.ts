@@ -34,8 +34,28 @@ export async function listSafetyReports(filters: { status?: string; urgency?: st
 }
 
 export async function createSafetyReport(input: typeof safetyReports.$inferInsert, user: User) {
-  const [record] = await dbClient.insert(safetyReports).values({ ...input, createdBy: user.id }).returning();
-  return record ? toView(record, user) : null;
+  const clientId = input.clientId?.trim() || undefined;
+  if (clientId) {
+    const existing = await findSafetyReportByClientId(clientId, user.id);
+    if (existing) return toView(existing, user);
+  }
+  const [record] = await dbClient
+    .insert(safetyReports)
+    .values({ ...input, clientId, createdBy: user.id })
+    .onConflictDoNothing({ target: [safetyReports.createdBy, safetyReports.clientId] })
+    .returning();
+  if (record) return toView(record, user);
+  const existing = clientId ? await findSafetyReportByClientId(clientId, user.id) : null;
+  return existing ? toView(existing, user) : null;
+}
+
+async function findSafetyReportByClientId(clientId: string, userId: string) {
+  const [existing] = await dbClient
+    .select()
+    .from(safetyReports)
+    .where(and(eq(safetyReports.clientId, clientId), eq(safetyReports.createdBy, userId)))
+    .limit(1);
+  return existing ?? null;
 }
 
 export async function getSafetyReport(id: string, user: User) {

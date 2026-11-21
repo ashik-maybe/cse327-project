@@ -15,6 +15,7 @@ export const safetyRoute = new Elysia({ prefix: "/api/safety" })
   .post("/", ({ body, user }: any) => {
     const input = createSafetySchema.parse(body);
     return createSafetyReport({
+      clientId: input.clientId?.trim() || undefined,
       incidentType: input.incidentType,
       anonymizedDescription: input.anonymizedDescription,
       originalDescription: input.storeOriginal ? input.originalDescription : undefined,
