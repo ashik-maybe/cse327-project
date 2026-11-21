@@ -1,5 +1,37 @@
 import { z } from "zod";
-export const createCaseSchema = z.object({ clientId: z.string().optional(), summary: z.string(), description: z.string().optional(), category: z.enum(["shelter","protection","food","wash","health","other"]), urgency: z.enum(["low","medium","high","critical"]), status: z.enum(["new","in_progress","referred","resolved"]).optional(), locationName: z.string().optional(), latitude: z.number().optional(), longitude: z.number().optional(), nextContact: z.string().optional(), source: z.enum(["manual","voice"]).optional(), aiAssisted: z.boolean().optional(), aiSource: z.string().optional(), clientCreatedAt: z.string().optional() });
-export const updateCaseSchema = createCaseSchema.partial().extend({
+
+const caseStatus = z.enum(["new", "in_progress", "referred", "resolved"]);
+const caseUrgency = z.enum(["low", "medium", "high", "critical"]);
+const caseCategory = z.enum(["shelter", "protection", "food", "wash", "health", "other"]);
+
+export const createCaseSchema = z.object({
+  clientId: z.string().max(100).optional(),
+  summary: z.string().min(1).max(2000),
+  description: z.string().max(10000).optional(),
+  category: caseCategory,
+  urgency: caseUrgency,
+  status: caseStatus.optional(),
+  locationName: z.string().max(200).optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  nextContact: z.string().max(200).optional(),
+  source: z.enum(["manual", "voice"]).optional(),
+  aiAssisted: z.boolean().optional(),
+  aiSource: z.string().max(50).optional(),
+  clientCreatedAt: z.string().datetime().optional(),
+});
+
+// Updates may only touch workflow and case content. Server-managed fields
+// (clientId, createdBy, source, aiSource, clientCreatedAt) are excluded.
+export const updateCaseSchema = z.object({
+  summary: z.string().min(1).max(2000).optional(),
+  description: z.string().max(10000).optional(),
+  category: caseCategory.optional(),
+  urgency: caseUrgency.optional(),
+  status: caseStatus.optional(),
+  locationName: z.string().max(200).optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  nextContact: z.string().max(200).optional(),
   assignedTo: z.string().uuid().nullable().optional(),
 });

@@ -1,9 +1,11 @@
 import { Elysia, t } from "elysia";
+import { z } from "zod";
 import { createServicePointSchema, updateServicePointSchema } from "@campbridge/shared";
 import { requireRole, requireUser } from "../middleware/role";
 import { createServicePoint, deleteServicePoint, listServicePoints, updateServicePoint } from "../services/service-point.service";
 
 const pointBody = t.Any();
+const pointParamsSchema = z.object({ id: z.string().uuid() });
 
 export const servicePointsRoute = new Elysia({ prefix: "/api/service-points" })
   .get(
@@ -34,11 +36,13 @@ export const servicePointsRoute = new Elysia({ prefix: "/api/service-points" })
     "/:id",
     ({ body, params, user }: any) => {
       requireRole(user, ["team_lead"]);
-      return updateServicePoint(params.id, updateServicePointSchema.parse(body));
+      const { id } = pointParamsSchema.parse(params);
+      return updateServicePoint(id, updateServicePointSchema.parse(body));
     },
     { body: pointBody }
   )
   .delete("/:id", ({ params, user }: any) => {
     requireRole(user, ["team_lead"]);
-    return deleteServicePoint(params.id);
+    const { id } = pointParamsSchema.parse(params);
+    return deleteServicePoint(id);
   });

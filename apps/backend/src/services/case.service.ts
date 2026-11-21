@@ -112,7 +112,6 @@ export async function updateCase(id: string, input: UpdateCaseInput, user: User)
     .update(cases)
     .set({
       ...input,
-      clientCreatedAt: input.clientCreatedAt ? new Date(input.clientCreatedAt) : undefined,
       updatedAt: new Date(),
     })
     .where(eq(cases.id, id))

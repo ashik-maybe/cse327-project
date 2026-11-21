@@ -1,16 +1,21 @@
 import { Elysia, t } from "elysia";
+import { z } from "zod";
 import { createSafetySchema, updateSafetySchema } from "@campbridge/shared";
 import { requireUser } from "../middleware/role";
 import { createSafetyReport, getSafetyReport, listSafetyReports, updateSafetyReportStatus } from "../services/safety";
 
+const safetyQuerySchema = z.object({
+  status: z.enum(["new", "acknowledged", "resolved"]).optional(),
+  urgency: z.enum(["low", "medium", "high", "critical"]).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+const safetyParamsSchema = z.object({ id: z.string().uuid() });
+
 export const safetyRoute = new Elysia({ prefix: "/api/safety" })
-  .get("/", ({ query, user }: any) => listSafetyReports(query, requireUser(user)), {
-    query: t.Object({
-      status: t.Optional(t.String()),
-      urgency: t.Optional(t.String()),
-      page: t.Optional(t.Numeric({ minimum: 1 })),
-      limit: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
-    }),
+  .get("/", ({ query, user }: any) => listSafetyReports(safetyQuerySchema.parse(query), requireUser(user)), {
+    query: t.Any(),
   })
   .post("/", ({ body, user }: any) => {
     const input = createSafetySchema.parse(body);
@@ -25,7 +30,13 @@ export const safetyRoute = new Elysia({ prefix: "/api/safety" })
       occurredAt: input.occurredAt ? new Date(input.occurredAt) : undefined,
     }, requireUser(user));
   }, { body: t.Any() })
-  .get("/:id", ({ params, user }: any) => getSafetyReport(params.id, requireUser(user)))
-  .patch("/:id", ({ params, body, user }: any) => updateSafetyReportStatus(params.id, updateSafetySchema.parse(body).status, requireUser(user)), {
-    body: t.Object({ status: t.Union([t.Literal("new"), t.Literal("acknowledged"), t.Literal("resolved")]) }),
+  .get("/:id", ({ params, user }: any) => {
+    const { id } = safetyParamsSchema.parse(params);
+    return getSafetyReport(id, requireUser(user));
+  })
+  .patch("/:id", ({ params, body, user }: any) => {
+    const { id } = safetyParamsSchema.parse(params);
+    return updateSafetyReportStatus(id, updateSafetySchema.parse(body).status, requireUser(user));
+  }, {
+    body: t.Any(),
   });
