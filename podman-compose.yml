@@ -23,16 +23,19 @@ services:
     ports:
       - "4000:4000"
     environment:
-      DATABASE_URL: postgres://campbridge:campbridge@db:5432/campbridge
+      DATABASE_URL: ${DATABASE_URL:-postgres://campbridge:campbridge@db:5432/campbridge}
       PORT: "4000"
       # local demo only; override for anything public
-      SESSION_SECRET: campbridge-development-secret
+      SESSION_SECRET: ${SESSION_SECRET:-campbridge-development-secret}
       CORS_ORIGIN: http://localhost:3000
       AUTH_COOKIE_NAME: campbridge_session
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_PROVIDER: ${AI_PROVIDER:-auto}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-10000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
     depends_on:
       db:
         condition: service_healthy
@@ -41,6 +44,8 @@ services:
     build:
       context: .
       dockerfile: apps/frontend/Containerfile
+      args:
+        BACKEND_URL: ${BACKEND_URL:-http://api:4000}
     ports:
       - "3000:3000"
     depends_on:
