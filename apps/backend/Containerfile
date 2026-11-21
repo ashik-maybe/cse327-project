@@ -1,13 +1,17 @@
-FROM oven/bun:latest
+FROM oven/bun:1.4.5
 WORKDIR /app
 
-# Workspace-aware install: root manifest + lockfile + shared package + backend.
+# Workspace-aware install: root manifest + lockfile + the workspace manifests.
 COPY package.json bun.lock ./
-COPY packages/shared ./packages/shared
+COPY packages/shared/package.json ./packages/shared/
 COPY apps/frontend/package.json ./apps/frontend/
-COPY apps/backend ./apps/backend
+COPY apps/backend/package.json ./apps/backend/
 
 RUN bun install --frozen-lockfile
+
+# Source last so editing the app does not invalidate the install layer.
+COPY packages/shared ./packages/shared
+COPY apps/backend ./apps/backend
 
 WORKDIR /app/apps/backend
 
@@ -19,4 +23,4 @@ ENV DATABASE_URL=postgres://campbridge:campbridge@db:5432/campbridge \
 
 EXPOSE 4000
 
-CMD ["sh", "-c", "bun db:migrate && bun src/index.ts"]
+CMD ["sh", "-c", "bun db:migrate && exec bun src/index.ts"]
