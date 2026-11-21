@@ -1,10 +1,11 @@
-export type KnownErrorCode = "UNAUTHORIZED" | "FORBIDDEN" | "INVALID_CREDENTIALS" | "INVALID_ASSIGNEE";
+export type KnownErrorCode = "UNAUTHORIZED" | "FORBIDDEN" | "INVALID_CREDENTIALS" | "INVALID_ASSIGNEE" | "NOT_FOUND";
 
 export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: string }> = {
   UNAUTHORIZED: { status: 401, message: "Authentication required" },
   FORBIDDEN: { status: 403, message: "Insufficient permissions" },
   INVALID_CREDENTIALS: { status: 401, message: "Invalid credentials" },
   INVALID_ASSIGNEE: { status: 400, message: "Assignee must be a volunteer" },
+  NOT_FOUND: { status: 404, message: "Not found" },
 };
 
 export class AppError extends Error {
@@ -20,5 +21,5 @@ export class AppError extends Error {
 }
 
 export function knownError(code: string) {
-  return code in KNOWN_ERRORS ? KNOWN_ERRORS[code as KnownErrorCode] : null;
+  return Object.prototype.hasOwnProperty.call(KNOWN_ERRORS, code) ? KNOWN_ERRORS[code as KnownErrorCode] : null;
 }

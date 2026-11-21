@@ -24,6 +24,14 @@ export const app = new Elysia()
       set.status = 400;
       return { error: { message: error.message, code: "VALIDATION_ERROR" } };
     }
+    if ((code as string) === "NOT_FOUND") {
+      set.status = 404;
+      return { error: { message: "Not found", code: "NOT_FOUND" } };
+    }
+    if ((code as string) === "PARSE") {
+      set.status = 400;
+      return { error: { message: "Malformed request body", code: "PARSE_ERROR" } };
+    }
     if (error instanceof ZodError) {
       set.status = 400;
       return { error: { message: error.issues[0]?.message ?? "Invalid input", code: "VALIDATION_ERROR" } };

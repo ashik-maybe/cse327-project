@@ -26,9 +26,14 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" })
     const current = requireUser(user);
     return createCase(createCaseSchema.parse(body), current.id);
   }, { body: t.Any() })
-  .get("/:id", ({ params, user }: any) => {
+  .get("/:id", async ({ params, user, set }: any) => {
     const { id } = caseParamsSchema.parse(params);
-    return getCase(id, requireUser(user));
+    const record = await getCase(id, requireUser(user));
+    if (!record) {
+      set.status = 404;
+      return { error: { message: "Case not found", code: "NOT_FOUND" } };
+    }
+    return record;
   })
   .patch("/:id", async ({ body, params, user, set }: any) => {
     const { id } = caseParamsSchema.parse(params);

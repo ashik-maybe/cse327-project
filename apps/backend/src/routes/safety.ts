@@ -30,13 +30,23 @@ export const safetyRoute = new Elysia({ prefix: "/api/safety" })
       occurredAt: input.occurredAt ? new Date(input.occurredAt) : undefined,
     }, requireUser(user));
   }, { body: t.Any() })
-  .get("/:id", ({ params, user }: any) => {
+  .get("/:id", async ({ params, user, set }: any) => {
     const { id } = safetyParamsSchema.parse(params);
-    return getSafetyReport(id, requireUser(user));
+    const record = await getSafetyReport(id, requireUser(user));
+    if (!record) {
+      set.status = 404;
+      return { error: { message: "Safety report not found", code: "NOT_FOUND" } };
+    }
+    return record;
   })
-  .patch("/:id", ({ params, body, user }: any) => {
+  .patch("/:id", async ({ params, body, user, set }: any) => {
     const { id } = safetyParamsSchema.parse(params);
-    return updateSafetyReportStatus(id, updateSafetySchema.parse(body).status, requireUser(user));
+    const record = await updateSafetyReportStatus(id, updateSafetySchema.parse(body).status, requireUser(user));
+    if (!record) {
+      set.status = 404;
+      return { error: { message: "Safety report not found", code: "NOT_FOUND" } };
+    }
+    return record;
   }, {
     body: t.Any(),
   });

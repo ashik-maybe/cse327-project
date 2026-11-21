@@ -2,6 +2,7 @@ import { dbClient } from "../db/client";
 import { cases, caseNotes, users } from "../db/schema";
 import { and, count, eq, getTableColumns, ilike, or, desc } from "drizzle-orm";
 import type { CreateCaseInput, UpdateCaseInput } from "@campbridge/shared";
+import { AppError } from "../utils/errors";
 
 type User = { id: string; role: string };
 
@@ -124,13 +125,15 @@ export async function updateCase(id: string, input: UpdateCaseInput, user: User)
 }
 
 export async function addCaseNote(caseId: string, user: User, note: string) {
-  await getCase(caseId, user);
+  const record = await getCase(caseId, user);
+  if (!record) throw new AppError("NOT_FOUND");
   const [noteRecord] = await dbClient.insert(caseNotes).values({ caseId, userId: user.id, note }).returning();
   return noteRecord;
 }
 
 export async function listCaseNotes(caseId: string, user: User) {
-  await getCase(caseId, user);
+  const record = await getCase(caseId, user);
+  if (!record) throw new AppError("NOT_FOUND");
   return dbClient
     .select({ note: caseNotes.note, createdAt: caseNotes.createdAt, userName: users.name, userId: caseNotes.userId })
     .from(caseNotes)
