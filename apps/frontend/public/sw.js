@@ -105,7 +105,12 @@ self.addEventListener("fetch", (event) => {
         const cached = await caches.match(request)
         if (cached) return cached
         const response = await fetch(request)
-        if (response.ok && response.type === "basic") {
+        const cacheControl = response.headers.get("cache-control") ?? ""
+        if (
+          response.ok &&
+          response.type === "basic" &&
+          !/no-store|private/i.test(cacheControl)
+        ) {
           try {
             const cache = await caches.open(CACHE_NAME)
             await cache.put(request, response.clone())
