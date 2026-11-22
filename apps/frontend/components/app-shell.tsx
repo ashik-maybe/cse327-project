@@ -10,7 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { DesktopNav, MobileNav } from "@/components/app-nav"
 import { useAuth } from "@/lib/auth"
 import { authApi } from "@/lib/api"
-import { usePendingCount } from "@/lib/offline"
+import { usePendingCount, purgePending } from "@/lib/offline"
 
 function subscribeOnlineStatus(callback: () => void) {
   window.addEventListener("online", callback)
@@ -38,7 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const isOnline = useSyncExternalStore(subscribeOnlineStatus, getOnlineSnapshot, getOnlineServerSnapshot)
-  const pendingCount = usePendingCount()
+  const pendingCount = usePendingCount(user?.id)
 
   useEffect(() => {
     if (!isLoading && !user) router.replace("/login")
@@ -46,7 +46,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const logout = useMutation({
     mutationFn: authApi.logout,
-    onSettled: () => {
+    onSettled: async () => {
+      if (user?.id) await purgePending(user.id).catch(() => {})
       queryClient.clear()
       router.replace("/login")
     },

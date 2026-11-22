@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useForm, useWatch } from "react-hook-form"
@@ -23,7 +23,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ApiError, aiApi, casesApi, type CaseIntakeInput, type CaseIntakeResponse } from "@/lib/api"
-import { enqueueCase } from "@/lib/offline"
+import { enqueueCase, newId } from "@/lib/offline"
+import { useAuth } from "@/lib/auth"
 
 type CaseValues = z.infer<typeof createCaseSchema>
 
@@ -39,7 +40,8 @@ const CASE_URGENCIES = ["low", "medium", "high", "critical"] as const
 export default function NewCasePage() {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const clientId = useRef<string>(crypto.randomUUID())
+  const { user } = useAuth()
+  const [clientId] = useState(() => newId())
   const [coordinatesOpen, setCoordinatesOpen] = useState(false)
   const [queued, setQueued] = useState(false)
   const [banglaText, setBanglaText] = useState("")
@@ -100,11 +102,12 @@ export default function NewCasePage() {
     mutationFn: async (values: CaseValues) => {
       const payload = {
         ...values,
-        clientId: clientId.current,
+        clientId: clientId,
         ...(aiSource ? { aiAssisted: true, aiSource } : {}),
       }
+      const ownerId = user?.id ?? ""
       if (typeof navigator !== "undefined" && !navigator.onLine) {
-        await enqueueCase(payload)
+        await enqueueCase(payload, ownerId)
         return { queued: true as const }
       }
       try {
@@ -114,7 +117,7 @@ export default function NewCasePage() {
           error instanceof ApiError &&
           (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT")
         if (networkFailure) {
-          await enqueueCase(payload)
+          await enqueueCase(payload, ownerId)
           return { queued: true as const }
         }
         throw error

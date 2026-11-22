@@ -5,6 +5,7 @@ import { ApiError, casesApi } from "./api"
 
 export type PendingCase = {
   clientId: string
+  ownerId: string
   body: CreateCaseInput & { clientId: string }
   createdAt: number
 }
@@ -13,6 +14,7 @@ export type CaseUpdatePatch = Partial<CreateCaseInput> & { assignedTo?: string |
 
 export type PendingCaseUpdate = {
   id: string
+  ownerId: string
   caseId: string
   patch: CaseUpdatePatch
   createdAt: number
@@ -33,6 +35,17 @@ class OfflineDb extends Dexie {
       pendingCases: "clientId, createdAt",
       pendingUpdates: "id, caseId, createdAt",
     })
+    // v3 scopes every queue row to the user who created it. Rows written by
+    // older builds cannot be attributed safely, so they are dropped.
+    this.version(3)
+      .stores({
+        pendingCases: "clientId, ownerId, [ownerId+createdAt]",
+        pendingUpdates: "id, ownerId, [ownerId+createdAt]",
+      })
+      .upgrade(async (tx) => {
+        await tx.table("pendingCases").clear()
+        await tx.table("pendingUpdates").clear()
+      })
   }
 }
 
@@ -52,14 +65,25 @@ function notifyPendingCasesChanged() {
   }
 }
 
-export async function enqueueCase(body: CreateCaseInput & { clientId: string }): Promise<void> {
-  await getDb().pendingCases.put({ clientId: body.clientId, body, createdAt: Date.now() })
+export function newId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID()
+  }
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+export async function enqueueCase(
+  body: CreateCaseInput & { clientId: string },
+  ownerId: string
+): Promise<void> {
+  if (!ownerId) throw new Error("OFFLINE_OWNER_REQUIRED")
+  await getDb().pendingCases.put({ clientId: body.clientId, ownerId, body, createdAt: Date.now() })
   notifyPendingCasesChanged()
 }
 
-export async function listPendingCases(): Promise<PendingCase[]> {
-  if (typeof window === "undefined") return []
-  return getDb().pendingCases.orderBy("createdAt").toArray()
+export async function listPendingCases(ownerId: string): Promise<PendingCase[]> {
+  if (typeof window === "undefined" || !ownerId) return []
+  return getDb().pendingCases.where("ownerId").equals(ownerId).sortBy("createdAt")
 }
 
 export async function removePendingCase(clientId: string): Promise<void> {
@@ -67,19 +91,15 @@ export async function removePendingCase(clientId: string): Promise<void> {
   notifyPendingCasesChanged()
 }
 
-function newId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID()
-  }
-  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-}
-
 export async function enqueueCaseUpdate(
   caseId: string,
-  patch: CaseUpdatePatch
+  patch: CaseUpdatePatch,
+  ownerId: string
 ): Promise<void> {
+  if (!ownerId) throw new Error("OFFLINE_OWNER_REQUIRED")
   const record: PendingCaseUpdate = {
     id: newId(),
+    ownerId,
     caseId,
     patch,
     createdAt: Date.now(),
@@ -88,9 +108,9 @@ export async function enqueueCaseUpdate(
   notifyPendingCasesChanged()
 }
 
-export async function listPendingUpdates(): Promise<PendingCaseUpdate[]> {
-  if (typeof window === "undefined") return []
-  return getDb().pendingUpdates.orderBy("createdAt").toArray()
+export async function listPendingUpdates(ownerId: string): Promise<PendingCaseUpdate[]> {
+  if (typeof window === "undefined" || !ownerId) return []
+  return getDb().pendingUpdates.where("ownerId").equals(ownerId).sortBy("createdAt")
 }
 
 export async function removePendingUpdate(id: string): Promise<void> {
@@ -98,14 +118,24 @@ export async function removePendingUpdate(id: string): Promise<void> {
   notifyPendingCasesChanged()
 }
 
-/** Live count of queued case creates plus queued case updates. */
-export function usePendingCount(): number {
+/** Drop every queued mutation owned by this user (logout / account switch). */
+export async function purgePending(ownerId: string): Promise<void> {
+  if (typeof window === "undefined" || !ownerId) return
+  const database = getDb()
+  await database.pendingCases.where("ownerId").equals(ownerId).delete()
+  await database.pendingUpdates.where("ownerId").equals(ownerId).delete()
+  notifyPendingCasesChanged()
+}
+
+/** Live count of queued case creates plus queued case updates for one user. */
+export function usePendingCount(ownerId?: string | null): number {
   const [count, setCount] = useState(0)
 
   useEffect(() => {
+    if (!ownerId) return
     let cancelled = false
     const refresh = () => {
-      Promise.all([listPendingCases(), listPendingUpdates()])
+      Promise.all([listPendingCases(ownerId), listPendingUpdates(ownerId)])
         .then(([cases, updates]) => {
           if (!cancelled) setCount(cases.length + updates.length)
         })
@@ -121,23 +151,24 @@ export function usePendingCount(): number {
       window.removeEventListener(PENDING_CASES_EVENT, refresh)
       window.removeEventListener("online", refresh)
     }
-  }, [])
+  }, [ownerId])
 
-  return count
+  return ownerId ? count : 0
 }
 
 let replayInFlight: Promise<{ synced: number; remaining: number }> | null = null
 
-export function replayPendingCases(): Promise<{ synced: number; remaining: number }> {
+export function replayPendingCases(ownerId: string): Promise<{ synced: number; remaining: number }> {
+  if (!ownerId) return Promise.resolve({ synced: 0, remaining: 0 })
   if (replayInFlight) return replayInFlight
-  replayInFlight = doReplayPendingCases().finally(() => {
+  replayInFlight = doReplayPendingCases(ownerId).finally(() => {
     replayInFlight = null
   })
   return replayInFlight
 }
 
-async function doReplayPendingCases(): Promise<{ synced: number; remaining: number }> {
-  const pending = await listPendingCases()
+async function doReplayPendingCases(ownerId: string): Promise<{ synced: number; remaining: number }> {
+  const pending = await listPendingCases(ownerId)
   let synced = 0
   for (const item of pending) {
     let res: Response
@@ -160,7 +191,7 @@ async function doReplayPendingCases(): Promise<{ synced: number; remaining: numb
       synced += 1
     }
   }
-  const updates = await listPendingUpdates()
+  const updates = await listPendingUpdates(ownerId)
   for (const item of updates) {
     try {
       await casesApi.update(item.caseId, item.patch)
@@ -175,6 +206,7 @@ async function doReplayPendingCases(): Promise<{ synced: number; remaining: numb
       if (networkFailure) break
     }
   }
-  const remaining = (await listPendingCases()).length + (await listPendingUpdates()).length
+  const remaining =
+    (await listPendingCases(ownerId)).length + (await listPendingUpdates(ownerId)).length
   return { synced, remaining }
 }

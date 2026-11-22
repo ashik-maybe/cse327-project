@@ -22,12 +22,6 @@ export function Providers({ children }: { children: ReactNode }) {
   )
 
   useEffect(() => {
-    void replayPendingCases().catch(() => {})
-    const onOnline = () => {
-      void replayPendingCases().catch(() => {})
-    }
-    window.addEventListener("online", onOnline)
-
     if (
       typeof window !== "undefined" &&
       process.env.NODE_ENV === "production" &&
@@ -35,14 +29,13 @@ export function Providers({ children }: { children: ReactNode }) {
     ) {
       navigator.serviceWorker.register("/sw.js").catch(() => {})
     }
-
-    return () => window.removeEventListener("online", onOnline)
   }, [])
 
   return (
     <QueryClientProvider client={client}>
       <AuthProvider>
         <LoginReplay />
+        <ReplayOnConnect />
         <SessionExpiredRedirect />
         {children}
       </AuthProvider>
@@ -59,8 +52,25 @@ function LoginReplay() {
     const wasLoggedOut = prevUserIdRef.current === null
     prevUserIdRef.current = userId
     if (wasLoggedOut && userId !== null) {
-      void replayPendingCases().catch(() => {})
+      void replayPendingCases(userId).catch(() => {})
     }
+  }, [userId])
+
+  return null
+}
+
+function ReplayOnConnect() {
+  const { user } = useAuth()
+  const userId = user?.id ?? null
+
+  useEffect(() => {
+    if (!userId) return
+    void replayPendingCases(userId).catch(() => {})
+    const onOnline = () => {
+      void replayPendingCases(userId).catch(() => {})
+    }
+    window.addEventListener("online", onOnline)
+    return () => window.removeEventListener("online", onOnline)
   }, [userId])
 
   return null

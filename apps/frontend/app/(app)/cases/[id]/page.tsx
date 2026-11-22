@@ -64,7 +64,7 @@ export default function CaseDetailPage() {
     mutationFn: async (assignedTo: string | null) => {
       const patch: CaseUpdatePatch = { assignedTo }
       if (typeof navigator !== "undefined" && !navigator.onLine) {
-        await enqueueCaseUpdate(id, patch)
+        await enqueueCaseUpdate(id, patch, user?.id ?? "")
         return { queued: true as const }
       }
       try {
@@ -74,7 +74,7 @@ export default function CaseDetailPage() {
           error instanceof ApiError &&
           (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT")
         if (networkFailure) {
-          await enqueueCaseUpdate(id, patch)
+          await enqueueCaseUpdate(id, patch, user?.id ?? "")
           return { queued: true as const }
         }
         throw error
@@ -91,7 +91,7 @@ export default function CaseDetailPage() {
     mutationFn: async (status: "new" | "in_progress" | "referred" | "resolved") => {
       const patch: CaseUpdatePatch = { status }
       if (typeof navigator !== "undefined" && !navigator.onLine) {
-        await enqueueCaseUpdate(id, patch)
+        await enqueueCaseUpdate(id, patch, user?.id ?? "")
         return { queued: true as const }
       }
       try {
@@ -101,7 +101,7 @@ export default function CaseDetailPage() {
           error instanceof ApiError &&
           (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT")
         if (networkFailure) {
-          await enqueueCaseUpdate(id, patch)
+          await enqueueCaseUpdate(id, patch, user?.id ?? "")
           return { queued: true as const }
         }
         throw error

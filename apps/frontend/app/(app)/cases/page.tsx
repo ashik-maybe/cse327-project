@@ -67,7 +67,7 @@ export default function CasesPage() {
   const [urgency, setUrgency] = useState<string>("all")
   const [category, setCategory] = useState<string>("all")
   const [page, setPage] = useState(1)
-  const pendingCount = usePendingCount()
+  const pendingCount = usePendingCount(user?.id)
 
   const deferredQ = useDeferredValue(q)
   const scope = user?.role === "team_lead" ? "team" : "mine"
