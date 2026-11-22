@@ -45,9 +45,15 @@ async function chat(content: string | Array<TextPart | AudioPart>): Promise<stri
   });
   if (!res.ok) throw new Error(`AI_HTTP_${res.status}`);
   const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string | null } }>;
+    choices?: Array<{ message?: { content?: string | Array<{ text?: string }> | null } }>;
   };
-  const text = data.choices?.[0]?.message?.content?.trim();
+  const raw = data.choices?.[0]?.message?.content;
+  const text =
+    typeof raw === "string"
+      ? raw.trim()
+      : Array.isArray(raw)
+        ? raw.map((part) => part?.text ?? "").join("").trim()
+        : "";
   if (!text) throw new Error("AI_EMPTY_RESPONSE");
   return text;
 }
@@ -64,11 +70,13 @@ const CATEGORIES = ["shelter", "protection", "food", "wash", "health", "other"] 
 const URGENCIES = ["low", "medium", "high", "critical"] as const;
 
 function asCategory(value: unknown): TriageResult["category"] {
-  return (CATEGORIES as readonly string[]).includes(String(value)) ? (value as TriageResult["category"]) : "other";
+  const normalized = String(value).trim().toLowerCase();
+  return (CATEGORIES as readonly string[]).includes(normalized) ? (normalized as TriageResult["category"]) : "other";
 }
 
 function asUrgency(value: unknown): TriageResult["urgency"] {
-  return (URGENCIES as readonly string[]).includes(String(value)) ? (value as TriageResult["urgency"]) : "medium";
+  const normalized = String(value).trim().toLowerCase();
+  return (URGENCIES as readonly string[]).includes(normalized) ? (normalized as TriageResult["urgency"]) : "medium";
 }
 
 function audioFormat(mimeType: string): "wav" | "mp3" | null {

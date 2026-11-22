@@ -2,6 +2,7 @@ import { Elysia, t } from "elysia";
 import { anonymizeSchema, caseIntakeSchema, followUpSchema, triageSchema } from "@campbridge/shared";
 import { requireUser } from "../middleware/role";
 import { anonymize, caseIntake, followUp, triage } from "../services/ai/ai.service";
+import { aiRateLimit } from "../plugins/rate-limit";
 
 export const aiRoute = new Elysia({ prefix: "/api/ai" })
   .post("/case-intake", async ({ body, user, set }: any) => {
@@ -25,18 +26,18 @@ export const aiRoute = new Elysia({ prefix: "/api/ai" })
       }
       throw error;
     }
-  }, { body: t.Any() })
+  }, { body: t.Any(), beforeHandle: aiRateLimit })
   .post("/triage", ({ body, user }: any) => {
     requireUser(user);
     return triage(triageSchema.parse(body).text);
-  }, { body: t.Any() })
+  }, { body: t.Any(), beforeHandle: aiRateLimit })
   .post("/anonymize", ({ body, user }: any) => {
     requireUser(user);
     const input = anonymizeSchema.parse(body);
     return anonymize(input.text, input.useAi);
-  }, { body: t.Any() })
+  }, { body: t.Any(), beforeHandle: aiRateLimit })
   .post("/follow-up", ({ body, user }: any) => {
     requireUser(user);
     const input = followUpSchema.parse(body);
     return followUp(input.summary, input.category);
-  }, { body: t.Any() });
+  }, { body: t.Any(), beforeHandle: aiRateLimit });

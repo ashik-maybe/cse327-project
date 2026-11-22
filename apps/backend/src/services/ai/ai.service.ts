@@ -78,7 +78,7 @@ export async function caseIntake(input: CaseIntakeInput) {
   if (input.audioBase64 && !input.banglaText) {
     if (!hasRemoteConfig()) throw new Error("AUDIO_REQUIRES_AI");
     try {
-      const result = await intakeAudioWithRemote(input.audioBase64, input.audioMimeType ?? "audio/webm");
+      const result = await intakeAudioWithRemote(input.audioBase64, input.audioMimeType ?? "audio/wav");
       return {
         englishSummary: result.englishSummary,
         category: result.category,
