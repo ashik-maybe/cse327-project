@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import Dexie, { type Table } from "dexie"
 import type { CreateCaseInput } from "@campbridge/shared"
-import { ApiError, casesApi } from "./api"
+import { ApiError, SESSION_EXPIRED_EVENT, casesApi } from "./api"
 
 export type PendingCase = {
   clientId: string
@@ -20,13 +20,23 @@ export type PendingCaseUpdate = {
   createdAt: number
 }
 
+export type FailedSync = {
+  id: string
+  ownerId: string
+  label: string
+  error: string
+  createdAt: number
+}
+
 export const PENDING_CASES_EVENT = "campbridge:pending-cases-changed"
+export const SYNC_FAILED_EVENT = "campbridge:sync-failed"
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api"
 
 class OfflineDb extends Dexie {
   pendingCases!: Table<PendingCase, string>
   pendingUpdates!: Table<PendingCaseUpdate, string>
+  failedSync!: Table<FailedSync, string>
 
   constructor() {
     super("campbridge")
@@ -46,6 +56,11 @@ class OfflineDb extends Dexie {
         await tx.table("pendingCases").clear()
         await tx.table("pendingUpdates").clear()
       })
+    this.version(4).stores({
+      pendingCases: "clientId, ownerId, [ownerId+createdAt]",
+      pendingUpdates: "id, ownerId, [ownerId+createdAt]",
+      failedSync: "id, ownerId, createdAt",
+    })
   }
 }
 
@@ -59,10 +74,62 @@ function getDb(): OfflineDb {
   return db
 }
 
+const pendingChannel =
+  typeof window !== "undefined" && "BroadcastChannel" in window
+    ? new BroadcastChannel("campbridge-pending")
+    : null
+
 function notifyPendingCasesChanged() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(PENDING_CASES_EVENT))
-  }
+  if (typeof window === "undefined") return
+  window.dispatchEvent(new Event(PENDING_CASES_EVENT))
+  pendingChannel?.postMessage("pending")
+}
+
+function notifySyncFailed() {
+  if (typeof window === "undefined") return
+  window.dispatchEvent(new Event(SYNC_FAILED_EVENT))
+  pendingChannel?.postMessage("failed")
+}
+
+async function recordSyncFailure(ownerId: string, label: string, error: string): Promise<void> {
+  await getDb().failedSync.put({ id: newId(), ownerId, label, error, createdAt: Date.now() })
+  notifySyncFailed()
+}
+
+export async function listFailedSync(ownerId: string): Promise<FailedSync[]> {
+  if (typeof window === "undefined" || !ownerId) return []
+  return getDb().failedSync.where("ownerId").equals(ownerId).sortBy("createdAt")
+}
+
+export async function dismissFailedSync(id: string): Promise<void> {
+  await getDb().failedSync.delete(id)
+  notifySyncFailed()
+}
+
+export function useSyncFailures(ownerId?: string | null): FailedSync[] {
+  const [items, setItems] = useState<FailedSync[]>([])
+
+  useEffect(() => {
+    if (!ownerId) return
+    let cancelled = false
+    const refresh = () => {
+      listFailedSync(ownerId)
+        .then((rows) => {
+          if (!cancelled) setItems(rows)
+        })
+        .catch(() => {
+          if (!cancelled) setItems([])
+        })
+    }
+    refresh()
+    window.addEventListener(SYNC_FAILED_EVENT, refresh)
+    return () => {
+      cancelled = true
+      window.removeEventListener(SYNC_FAILED_EVENT, refresh)
+    }
+  }, [ownerId])
+
+  return ownerId ? items : []
 }
 
 export function newId(): string {
@@ -161,7 +228,15 @@ let replayInFlight: Promise<{ synced: number; remaining: number }> | null = null
 export function replayPendingCases(ownerId: string): Promise<{ synced: number; remaining: number }> {
   if (!ownerId) return Promise.resolve({ synced: 0, remaining: 0 })
   if (replayInFlight) return replayInFlight
-  replayInFlight = doReplayPendingCases(ownerId).finally(() => {
+  const run = () => doReplayPendingCases(ownerId)
+  const locked =
+    typeof navigator !== "undefined" && "locks" in navigator
+      ? (navigator.locks.request(`campbridge-replay-${ownerId}`, run) as unknown as Promise<{
+          synced: number
+          remaining: number
+        }>)
+      : run()
+  replayInFlight = locked.finally(() => {
     replayInFlight = null
   })
   return replayInFlight
@@ -189,7 +264,15 @@ async function doReplayPendingCases(ownerId: string): Promise<{ synced: number; 
     if (res.ok) {
       await removePendingCase(item.clientId)
       synced += 1
+      continue
     }
+    if (res.status === 401) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+      break
+    }
+    if (res.status === 429 || res.status >= 500) break
+    await recordSyncFailure(ownerId, item.body.summary?.slice(0, 80) || "Queued case", `HTTP ${res.status}`)
+    await removePendingCase(item.clientId)
   }
   const updates = await listPendingUpdates(ownerId)
   for (const item of updates) {
@@ -198,12 +281,23 @@ async function doReplayPendingCases(ownerId: string): Promise<{ synced: number; 
       await removePendingUpdate(item.id)
       synced += 1
     } catch (error) {
-      // Network failure — still offline or API unreachable. Keep the queue and
-      // stop replaying; other API errors also keep the item for a later retry.
       const networkFailure =
         error instanceof ApiError &&
         (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT")
       if (networkFailure) break
+      const label = `Update for case ${item.caseId.slice(0, 8)}`
+      if (error instanceof ApiError) {
+        if (error.status === 401) {
+          window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+          break
+        }
+        if (error.status === 429 || error.status >= 500) break
+        await recordSyncFailure(ownerId, label, error.message)
+        await removePendingUpdate(item.id)
+        continue
+      }
+      await recordSyncFailure(ownerId, label, "Unknown sync error")
+      await removePendingUpdate(item.id)
     }
   }
   const remaining =

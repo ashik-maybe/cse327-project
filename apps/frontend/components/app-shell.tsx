@@ -6,11 +6,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { SignOut, FirstAid } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { LoadingState, OfflineBadge } from "@/components/states"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { DesktopNav, MobileNav } from "@/components/app-nav"
 import { useAuth } from "@/lib/auth"
 import { authApi } from "@/lib/api"
-import { usePendingCount, purgePending } from "@/lib/offline"
+import { usePendingCount, purgePending, useSyncFailures, dismissFailedSync } from "@/lib/offline"
 
 function subscribeOnlineStatus(callback: () => void) {
   window.addEventListener("online", callback)
@@ -39,6 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const isOnline = useSyncExternalStore(subscribeOnlineStatus, getOnlineSnapshot, getOnlineServerSnapshot)
   const pendingCount = usePendingCount(user?.id)
+  const syncFailures = useSyncFailures(user?.id)
 
   useEffect(() => {
     if (!isLoading && !user) router.replace("/login")
@@ -117,6 +119,26 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-24 md:pb-10 lg:px-8">
+          {syncFailures.length > 0 ? (
+            <div className="mb-4 space-y-2">
+              {syncFailures.map((failure) => (
+                <Alert key={failure.id} variant="destructive">
+                  <AlertDescription className="flex items-center justify-between gap-3">
+                    <span>
+                      {failure.label} could not sync: {failure.error}
+                    </span>
+                    <button
+                      type="button"
+                      className="text-xs underline underline-offset-2"
+                      onClick={() => void dismissFailedSync(failure.id)}
+                    >
+                      Dismiss
+                    </button>
+                  </AlertDescription>
+                </Alert>
+              ))}
+            </div>
+          ) : null}
           {children}
         </main>
       </div>
