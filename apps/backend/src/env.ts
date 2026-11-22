@@ -5,6 +5,18 @@ function aiProviderMode(): AiProviderMode {
   return value === "remote" || value === "fallback" ? value : "auto";
 }
 
+function aiTimeoutMs(): number {
+  const value = Number(process.env.AI_TIMEOUT_MS ?? 10000);
+  return Number.isFinite(value) && value >= 1000 && value <= 120000 ? value : 10000;
+}
+
+const geminiApiKey = (process.env.GEMINI_API_KEY ?? "").trim();
+// Gemini's OpenAI-compatible endpoint keeps legacy GEMINI_API_KEY deployments
+// working without requiring a second base-URL variable.
+const defaultBaseUrl = geminiApiKey
+  ? "https://generativelanguage.googleapis.com/v1beta/openai"
+  : "";
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   port: Number(process.env.PORT ?? 4000),
@@ -13,8 +25,8 @@ export const env = {
   sessionSecret: process.env.SESSION_SECRET ?? "campbridge-development-secret",
   authCookieName: process.env.AUTH_COOKIE_NAME ?? "campbridge_session",
   aiProvider: aiProviderMode(),
-  aiBaseUrl: (process.env.AI_BASE_URL ?? "").trim().replace(/\/+$/, ""),
-  aiApiKey: (process.env.AI_API_KEY ?? process.env.GEMINI_API_KEY ?? "").trim(),
+  aiBaseUrl: (process.env.AI_BASE_URL ?? defaultBaseUrl).trim().replace(/\/+$/, ""),
+  aiApiKey: (process.env.AI_API_KEY ?? geminiApiKey).trim(),
   aiModel: (process.env.AI_MODEL ?? process.env.GEMINI_MODEL ?? "").trim(),
-  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 10000),
+  aiTimeoutMs: aiTimeoutMs(),
 };
