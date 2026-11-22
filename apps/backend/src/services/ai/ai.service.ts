@@ -133,7 +133,7 @@ export async function triage(text: string) {
 }
 
 export async function anonymize(text: string, useRemote?: boolean) {
-  return anonymizeText(text, useRemote ?? true);
+  return anonymizeText(text, useRemote ?? false);
 }
 
 export async function followUp(summary?: string, category?: string) {

@@ -117,7 +117,7 @@ export default function NewSafetyReportPage() {
                 </Alert>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                The anonymized text fills the description below. The original note stays on this page and is never submitted.
+                The anonymized text fills the description below. The original note is never stored, and only the redacted text is sent if AI cleanup is enabled.
               </p>
             </div>
             <div className="space-y-1.5">
