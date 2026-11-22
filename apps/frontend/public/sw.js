@@ -5,19 +5,17 @@
 //   or immutable), so repeat loads work without the network.
 // - Network-first for /api/*: always hit the network and never write API
 //   responses to the cache — they are session-cookie gated and dynamic.
-// - Navigations are never intercepted, so Next.js keeps full control of
-//   routing and offline document handling.
-const CACHE_NAME = "campbridge-v1"
+// - Navigations fall back to a precached offline document when the network fails.
+const CACHE_NAME = "campbridge-v3"
+const OFFLINE_URL = "/offline"
 
 // Version-stable, same-origin prefixes that are safe to serve from cache.
 const CACHE_FIRST_PREFIXES = ["/_next/static/", "/_next/image"]
 
-// Common static asset extensions served cache-first.
+// Common static asset extensions served cache-first. Scripts, styles and JSON
+// are only cached when they live under /_next/static (content-hashed); a bare
+// .js/.css/.json URL can be revalidated or private and must not be pinned.
 const STATIC_EXTENSIONS = [
-  ".css",
-  ".js",
-  ".mjs",
-  ".json",
   ".svg",
   ".png",
   ".jpg",
@@ -30,7 +28,6 @@ const STATIC_EXTENSIONS = [
   ".woff2",
   ".ttf",
   ".otf",
-  ".wasm",
 ]
 
 function isCacheFirstRequest(url, request) {
@@ -45,7 +42,13 @@ function isApiRequest(url) {
 }
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting())
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE_NAME)
+      await cache.addAll([OFFLINE_URL])
+      await self.skipWaiting()
+    })()
+  )
 })
 
 self.addEventListener("activate", (event) => {
@@ -63,8 +66,25 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event
 
-  // Full page navigations are out of scope — never intercept them.
-  if (request.mode === "navigate") return
+  // Navigations go to the network first; when it is unreachable, present the
+  // precached offline document instead of the browser error page.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      (async () => {
+        try {
+          return await fetch(request)
+        } catch {
+          const cached = await caches.match(OFFLINE_URL)
+          if (cached) return cached
+          return new Response("Offline", {
+            status: 503,
+            headers: { "Content-Type": "text/plain; charset=utf-8" },
+          })
+        }
+      })()
+    )
+    return
+  }
 
   const url = new URL(request.url)
 
