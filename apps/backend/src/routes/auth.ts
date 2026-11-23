@@ -5,6 +5,11 @@ import { cookieValue, verifySession } from "../utils/session";
 import { env } from "../env";
 import { authRateLimit } from "../plugins/rate-limit";
 
+function sessionCookie(value: string, maxAgeSeconds: number) {
+  const secure = env.nodeEnv === "production" ? "; Secure" : "";
+  return `${env.authCookieName}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+}
+
 export const authRoute = new Elysia({ prefix: "/api/auth" })
   .post(
     "/register",
@@ -27,7 +32,7 @@ export const authRoute = new Elysia({ prefix: "/api/auth" })
     async ({ body, set }: any) => {
       const input = loginSchema.parse(body);
       const result = await login(input.email, input.password);
-      set.headers["Set-Cookie"] = `${env.authCookieName}=${encodeURIComponent(result.session)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`;
+      set.headers["Set-Cookie"] = sessionCookie(result.session, Math.floor(env.sessionTtlMs / 1000));
       return { user: result.user };
     },
     {
@@ -36,7 +41,7 @@ export const authRoute = new Elysia({ prefix: "/api/auth" })
     }
   )
   .post("/logout", async ({ set }: any) => {
-    set.headers["Set-Cookie"] = `${env.authCookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+    set.headers["Set-Cookie"] = sessionCookie("", 0);
     return { ok: true };
   })
   .get("/me", async ({ cookie }: any) => {
