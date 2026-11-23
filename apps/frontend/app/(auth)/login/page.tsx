@@ -105,26 +105,28 @@ export default function LoginPage() {
           </Button>
         </form>
 
-        <div className="mt-5 space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">Demo accounts</p>
-          <div className="flex gap-2">
-            {DEMO.map((demo) => (
-              <Button
-                key={demo.email}
-                type="button"
-                variant="outline"
-                size="sm"
-                className="flex-1"
-                onClick={() => {
-                  form.setValue("email", demo.email)
-                  form.setValue("password", demo.password)
-                }}
-              >
-                {demo.label}
-              </Button>
-            ))}
+        {process.env.NEXT_PUBLIC_DEMO_LOGIN !== "false" ? (
+          <div className="mt-5 space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">Demo accounts</p>
+            <div className="flex gap-2">
+              {DEMO.map((demo) => (
+                <Button
+                  key={demo.email}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => {
+                    form.setValue("email", demo.email)
+                    form.setValue("password", demo.password)
+                  }}
+                >
+                  {demo.label}
+                </Button>
+              ))}
+            </div>
           </div>
-        </div>
+        ) : null}
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
           No account?{" "}

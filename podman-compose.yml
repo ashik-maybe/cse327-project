@@ -4,10 +4,10 @@ services:
     image: postgres:16
     environment:
       POSTGRES_USER: campbridge
-      POSTGRES_PASSWORD: campbridge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campbridge}
       POSTGRES_DB: campbridge
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
