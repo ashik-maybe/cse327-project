@@ -110,6 +110,7 @@ export default function CaseDetailPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
       void queryClient.invalidateQueries({ queryKey: ["cases"] })
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
     },
   })
 
@@ -172,6 +173,7 @@ export default function CaseDetailPage() {
               </label>
               <Select
                 value={item.status}
+                disabled={statusMutation.isPending}
                 onValueChange={(value) => {
                   if (value) statusMutation.mutate(value as "new" | "in_progress" | "referred" | "resolved")
                 }}

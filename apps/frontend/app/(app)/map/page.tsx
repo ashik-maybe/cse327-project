@@ -3,7 +3,7 @@
 import Link from "next/link"
 import dynamic from "next/dynamic"
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { ArrowSquareOut, MapPin, SlidersHorizontal } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -31,6 +31,7 @@ export default function MapPage() {
   const query = useQuery({
     queryKey: ["service-points", category],
     queryFn: () => servicePointsApi.list(category === "all" ? undefined : { category }),
+    placeholderData: keepPreviousData,
   })
 
   return (

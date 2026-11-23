@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { createSafetySchema } from "@campbridge/shared"
 import { ArrowLeft, Eraser } from "@phosphor-icons/react"
@@ -22,6 +22,7 @@ type Values = z.infer<typeof createSafetySchema>
 
 export default function NewSafetyReportPage() {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const form = useForm<Values>({
     resolver: zodResolver(createSafetySchema),
     defaultValues: { incidentType: "other", urgency: "medium", anonymizedDescription: "", storeOriginal: false },
@@ -48,7 +49,11 @@ export default function NewSafetyReportPage() {
         : null
   const create = useMutation({
     mutationFn: safetyApi.create,
-    onSuccess: () => router.replace("/safety"),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["safety"] })
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
+      router.replace("/safety")
+    },
   })
   const error = create.error instanceof ApiError ? create.error.message : create.error ? "Could not save report." : null
 
