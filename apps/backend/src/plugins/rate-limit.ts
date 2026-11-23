@@ -1,3 +1,5 @@
+import { env } from "../env";
+
 type RateLimitBucket = { count: number; resetAt: number };
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -13,12 +15,16 @@ export function createRateLimiter(maxAttempts: number = MAX_ATTEMPTS, windowMs: 
     }
   }
 
-  return function rateLimitBeforeHandle({ request, set }: any) {
+  return function rateLimitBeforeHandle({ request, server, set }: any) {
     const now = Date.now();
     if (buckets.size > SWEEP_THRESHOLD) sweep(now);
 
-    const forwarded = request.headers.get("x-forwarded-for");
-    const ip = forwarded?.split(",")[0]?.trim() || "unknown";
+    // X-Forwarded-For is client-controlled unless a trusted proxy sets it.
+    const forwarded = env.trustProxy
+      ? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+      : undefined;
+    const socket = server?.requestIP?.(request)?.address;
+    const ip = forwarded ?? socket ?? "unknown";
 
     let bucket = buckets.get(ip);
     if (!bucket || bucket.resetAt <= now) {
@@ -47,12 +53,15 @@ export function createUserRateLimiter(maxAttempts = 30, windowMs = WINDOW_MS) {
     }
   }
 
-  return function userRateLimitBeforeHandle({ user, request, set }: any) {
+  return function userRateLimitBeforeHandle({ user, request, server, set }: any) {
     const now = Date.now();
     if (buckets.size > SWEEP_THRESHOLD) sweep(now);
 
-    const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    const key = user?.id ?? forwarded ?? "unknown";
+    const forwarded = env.trustProxy
+      ? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+      : undefined;
+    const socket = server?.requestIP?.(request)?.address;
+    const key = user?.id ?? forwarded ?? socket ?? "unknown";
 
     let bucket = buckets.get(key);
     if (!bucket || bucket.resetAt <= now) {
