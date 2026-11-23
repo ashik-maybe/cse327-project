@@ -1,15 +1,15 @@
-# Elysia with Bun runtime
+# CampBridge backend
 
-## Getting Started
-To get started with this template, simply paste this command into your terminal:
-```bash
-bun create elysia ./elysia-example
-```
+Elysia + Drizzle API for CampBridge.
 
-## Development
-To start the development server run:
 ```bash
+bun install
+bun run db:migrate
+bun run db:seed
 bun run dev
+bun run test
 ```
 
-Open http://localhost:3000/ with your browser to see the result.
+Configuration lives in the root `.env` (see `.env.example`); the full stack,
+container instructions and API notes are in the root
+[`README.md`](../README.md) and [`docs/04-api.md`](../docs/04-api.md).

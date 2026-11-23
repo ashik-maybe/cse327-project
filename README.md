@@ -33,6 +33,16 @@ Press `Ctrl+C` to stop them and PostgreSQL; the database volume is preserved.
 Open <http://localhost:3000>. The API runs at
 <http://localhost:4000>.
 
+## Verification
+
+```bash
+bun run verify
+cd apps/frontend && bun run build
+```
+
+`verify` runs the shared/backend/frontend typechecks, the backend tests, and
+the frontend lint.
+
 ## Containers
 
 Build and run the full stack with Podman:

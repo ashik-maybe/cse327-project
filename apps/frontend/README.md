@@ -1,21 +1,13 @@
-# Next.js template
+# CampBridge frontend
 
-This is a Next.js template with shadcn/ui.
-
-## Adding components
-
-To add components to your app, run the following command:
+Next.js 16 App Router client for CampBridge.
 
 ```bash
-bunx --bun shadcn@latest add button
+bun install
+bun run dev
+bun run build
 ```
 
-This will place the ui components in the `components` directory.
-
-## Using components
-
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button"
-```
+Setup, demo credentials and container instructions are in the root
+[`README.md`](../README.md); the walkthrough is in
+[`docs/10-demo.md`](../docs/10-demo.md).

@@ -1,6 +1,6 @@
 # API Endpoints
 
-Base: `/api`. Auth: cookie session. Error format: `{ error: { message, code } }`.
+Base: `/api`. Auth: signed cookie session (7-day expiry). Error format: `{ error: { message, code } }`.
 
 List shapes differ by endpoint: cases and safety return `{ items, total, page, limit }`; notes, service points and volunteers return a bare array.
 
@@ -12,10 +12,10 @@ Cases: GET /cases (scope=mine|team, status/urgency/category/assignedTo/createdBy
 
 Users: GET /users/volunteers (lead only) returns an array of `{ id, name }`.
 
-Safety: GET /safety (status/urgency filters, page, limit) returns `{ items, total, page, limit }`; POST /safety stores the report and returns the requester's projection (no `clientId` dedupe); GET /safety/:id; PATCH /safety/:id (status update by lead). Lead responses omit `originalDescription`/`storeOriginal`; volunteers keep their own stored original.
+Safety: GET /safety (status/urgency filters, page, limit) returns `{ items, total, page, limit }`; POST /safety accepts `clientId` and dedupes like cases, returning the requester's projection; GET /safety/:id; PATCH /safety/:id (status update by lead). Missing cases and safety reports return 404 `NOT_FOUND`. Lead responses omit `originalDescription`/`storeOriginal`; volunteers keep their own stored original.
 
 Service points: GET /service-points (category filter, `includeInactive=true` for leads) returns an array; POST /service-points (lead only), PATCH /service-points/:id and DELETE /service-points/:id return the updated array.
 
-AI: POST /ai/case-intake (banglaText, sampleId or audioBase64/audioMimeType; audio accepts wav/mp3 only), POST /ai/triage, POST /ai/anonymize, POST /ai/follow-up.
+AI: POST /ai/case-intake (banglaText, sampleId or audioBase64/audioMimeType; audio accepts wav/mp3 only), POST /ai/triage, POST /ai/anonymize (regex-only by default; `useAi: true` opts into remote cleanup), POST /ai/follow-up.
 
 Health: GET /health.

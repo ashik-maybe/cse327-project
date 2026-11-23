@@ -28,5 +28,7 @@ The compose defaults are for local development only. Set `SESSION_SECRET`
 (and `DATABASE_URL` if needed) in the environment before `up` for anything
 beyond a local demo.
 
+The `db` port is published on `127.0.0.1` only. Change `POSTGRES_PASSWORD` and `DATABASE_URL` together when overriding credentials.
+
 Local, non-container development is described in the root
 [`README.md`](../README.md).
