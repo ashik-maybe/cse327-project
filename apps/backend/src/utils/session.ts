@@ -3,26 +3,39 @@ import { env } from "../env";
 
 const SESSION_SECRET = env.sessionSecret;
 
-function signature(userId: string, expiresAt: number) {
-  return createHmac("sha256", SESSION_SECRET).update(`${userId}.${expiresAt}`).digest("base64url");
+export type SessionPayload = { userId: string; version: number };
+
+function signature(userId: string, expiresAt: number, version: number) {
+  return createHmac("sha256", SESSION_SECRET)
+    .update(`${userId}.${expiresAt}.${version}`)
+    .digest("base64url");
 }
 
-export function createSession(userId: string) {
+export function createSession(userId: string, version: number) {
   const expiresAt = Date.now() + env.sessionTtlMs;
-  return `${userId}.${expiresAt}.${signature(userId, expiresAt)}`;
+  return `${userId}.${expiresAt}.${version}.${signature(userId, expiresAt, version)}`;
 }
 
-export function verifySession(value: string | undefined) {
+export function verifySession(value: string | undefined): SessionPayload | null {
   if (!value) return null;
   const parts = value.split(".");
-  if (parts.length !== 3) return null;
-  const [userId, expiresRaw, provided] = parts;
+  if (parts.length !== 4) return null;
+  const [userId, expiresRaw, versionRaw, provided] = parts;
   const expiresAt = Number(expiresRaw);
-  if (!userId || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
-  const expected = signature(userId, expiresAt);
+  const version = Number(versionRaw);
+  if (
+    !userId ||
+    !Number.isFinite(expiresAt) ||
+    expiresAt <= Date.now() ||
+    !Number.isInteger(version) ||
+    version < 0
+  ) {
+    return null;
+  }
+  const expected = signature(userId, expiresAt, version);
   if (provided.length !== expected.length) return null;
   if (!timingSafeEqual(Buffer.from(provided), Buffer.from(expected))) return null;
-  return userId;
+  return { userId, version };
 }
 
 export function cookieValue(value: unknown) {

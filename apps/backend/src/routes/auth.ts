@@ -1,7 +1,9 @@
 import { Elysia, t } from "elysia";
 import { loginSchema, registerSchema } from "@campbridge/shared";
-import { register, login, me } from "../services/auth.service";
-import { cookieValue, verifySession } from "../utils/session";
+import { register, login, revokeSessions } from "../services/auth.service";
+import { cookieValue } from "../utils/session";
+import { getAuthenticatedUser } from "../middleware/auth";
+import { requireUser } from "../middleware/role";
 import { env } from "../env";
 import { authRateLimit } from "../plugins/rate-limit";
 
@@ -40,11 +42,13 @@ export const authRoute = new Elysia({ prefix: "/api/auth" })
       body: t.Object({ email: t.String(), password: t.String() }),
     }
   )
-  .post("/logout", async ({ set }: any) => {
+  .post("/logout", async ({ set, user }: any) => {
+    const current = requireUser(user);
+    await revokeSessions(current.id);
     set.headers["Set-Cookie"] = sessionCookie("", 0);
     return { ok: true };
   })
   .get("/me", async ({ cookie }: any) => {
-    const userId = verifySession(cookieValue(cookie?.[env.authCookieName]));
-    return { user: await me(userId ?? undefined) };
+    const current = await getAuthenticatedUser(cookieValue(cookie?.[env.authCookieName]));
+    return { user: current ? { id: current.id, name: current.name, email: current.email, role: current.role } : null };
   });

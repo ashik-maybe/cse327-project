@@ -1,6 +1,6 @@
 import { dbClient } from "../db/client";
 import { users } from "../db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createSession } from "../utils/session";
 import { compare, hash } from "../utils/password";
 
@@ -28,9 +28,16 @@ export const login = async (email: string, password: string) => {
   const [row] = await dbClient.select().from(users).where(eq(users.email, email));
   if (!row || !compare(password, row.passwordHash)) throw new Error("INVALID_CREDENTIALS");
   return {
-    session: createSession(row.id),
+    session: createSession(row.id, row.sessionVersion),
     user: { id: row.id, name: row.name, email: row.email, role: row.role },
   };
+};
+
+export const revokeSessions = async (userId: string) => {
+  await dbClient
+    .update(users)
+    .set({ sessionVersion: sql`${users.sessionVersion} + 1`, updatedAt: new Date() })
+    .where(eq(users.id, userId));
 };
 
 export const me = async (userId: string | undefined) => {
