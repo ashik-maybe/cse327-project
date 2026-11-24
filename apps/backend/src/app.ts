@@ -17,6 +17,16 @@ import { env } from "./env";
 
 export const app = new Elysia()
   .use(cors({ origin: env.corsOrigin, credentials: true, allowedHeaders: ["content-type", "authorization"] }))
+  .onRequest(({ request }) => {
+    const method = request.method.toUpperCase();
+    if (!["POST", "PATCH", "PUT", "DELETE"].includes(method)) return;
+    const origin = request.headers.get("origin");
+    // Non-browser clients (curl, server-to-server) do not send Origin.
+    if (!origin) return;
+    const self = new URL(request.url).origin;
+    if (origin === self || origin === env.corsOrigin) return;
+    throw new AppError("CSRF_REJECTED");
+  })
   .use(cookie())
   .derive(async ({ cookie: cookies }) => ({
     user: await getAuthenticatedUser(cookieValue(cookies?.[env.authCookieName])),

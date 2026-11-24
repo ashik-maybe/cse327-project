@@ -1,4 +1,10 @@
-export type KnownErrorCode = "UNAUTHORIZED" | "FORBIDDEN" | "INVALID_CREDENTIALS" | "INVALID_ASSIGNEE" | "NOT_FOUND";
+export type KnownErrorCode =
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
+  | "INVALID_CREDENTIALS"
+  | "INVALID_ASSIGNEE"
+  | "NOT_FOUND"
+  | "CSRF_REJECTED";
 
 export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: string }> = {
   UNAUTHORIZED: { status: 401, message: "Authentication required" },
@@ -6,6 +12,7 @@ export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: str
   INVALID_CREDENTIALS: { status: 401, message: "Invalid credentials" },
   INVALID_ASSIGNEE: { status: 400, message: "Assignee must be a volunteer" },
   NOT_FOUND: { status: 404, message: "Not found" },
+  CSRF_REJECTED: { status: 403, message: "Cross-site request rejected" },
 };
 
 export class AppError extends Error {
