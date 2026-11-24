@@ -10,11 +10,12 @@
     "dev": "bun run --watch src/index.ts"
   },
   "dependencies": {
-    "elysia": "latest",
-    "drizzle-orm": "^0.40.0",
-    "postgres": "^3.4.0",
-    "bcryptjs": "^2.4.3",
     "@elysiajs/cookie": "latest",
+    "@elysiajs/cors": "^1.4.3",
+    "bcryptjs": "^2.4.3",
+    "drizzle-orm": "^0.40.0",
+    "elysia": "latest",
+    "postgres": "^3.4.0",
     "zod": "^3.23.0"
   },
   "devDependencies": {

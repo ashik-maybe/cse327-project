@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import cors from "@elysiajs/cors";
 import cookie from "@elysiajs/cookie";
 import { ZodError } from "zod";
 import { aiRoute } from "./routes/ai";
@@ -15,6 +16,7 @@ import { AppError, knownError } from "./utils/errors";
 import { env } from "./env";
 
 export const app = new Elysia()
+  .use(cors({ origin: env.corsOrigin, credentials: true, allowedHeaders: ["content-type", "authorization"] }))
   .use(cookie())
   .derive(async ({ cookie: cookies }) => ({
     user: await getAuthenticatedUser(cookieValue(cookies?.[env.authCookieName])),
