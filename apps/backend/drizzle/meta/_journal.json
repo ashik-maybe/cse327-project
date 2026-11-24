@@ -15,6 +15,13 @@
       "when": 1796274839786,
       "tag": "0001_swift_mac_gargan",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796274979590,
+      "tag": "0002_glossy_zodiak",
+      "breakpoints": true
     }
   ]
 }

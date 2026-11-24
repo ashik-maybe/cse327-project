@@ -17,3 +17,4 @@ export async function getAuthenticatedUser(cookieValue: string | undefined): Pro
   if (!user || user.sessionVersion !== session.version) return null;
   return { id: user.id, name: user.name, email: user.email, role: user.role };
 }
+

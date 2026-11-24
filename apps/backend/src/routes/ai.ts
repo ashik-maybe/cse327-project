@@ -3,6 +3,16 @@ import { anonymizeSchema, caseIntakeSchema, followUpSchema, triageSchema } from 
 import { requireUser } from "../middleware/role";
 import { anonymize, caseIntake, followUp, triage } from "../services/ai/ai.service";
 import { aiRateLimit } from "../plugins/rate-limit";
+const aiBodyT = t.Object({
+  banglaText: t.Optional(t.String()),
+  sampleId: t.Optional(t.String()),
+  audioBase64: t.Optional(t.String()),
+  audioMimeType: t.Optional(t.String()),
+  text: t.Optional(t.String()),
+  summary: t.Optional(t.String()),
+  category: t.Optional(t.String()),
+});
+
 
 export const aiRoute = new Elysia({ prefix: "/api/ai" })
   .post("/case-intake", async ({ body, user, set }: any) => {
@@ -26,18 +36,18 @@ export const aiRoute = new Elysia({ prefix: "/api/ai" })
       }
       throw error;
     }
-  }, { body: t.Any(), beforeHandle: aiRateLimit })
+  }, { body: aiBodyT, beforeHandle: aiRateLimit })
   .post("/triage", ({ body, user }: any) => {
     requireUser(user);
     return triage(triageSchema.parse(body).text);
-  }, { body: t.Any(), beforeHandle: aiRateLimit })
+  }, { body: aiBodyT, beforeHandle: aiRateLimit })
   .post("/anonymize", ({ body, user }: any) => {
     requireUser(user);
     const input = anonymizeSchema.parse(body);
     return anonymize(input.text, input.useAi);
-  }, { body: t.Any(), beforeHandle: aiRateLimit })
+  }, { body: aiBodyT, beforeHandle: aiRateLimit })
   .post("/follow-up", ({ body, user }: any) => {
     requireUser(user);
     const input = followUpSchema.parse(body);
     return followUp(input.summary, input.category);
-  }, { body: t.Any(), beforeHandle: aiRateLimit });
+  }, { body: aiBodyT, beforeHandle: aiRateLimit });

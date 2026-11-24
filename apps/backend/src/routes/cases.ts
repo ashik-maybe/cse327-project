@@ -17,16 +17,58 @@ const caseQuerySchema = z.object({
 });
 
 const caseParamsSchema = z.object({ id: z.string().uuid() });
+const caseQueryT = t.Object({
+  scope: t.Optional(t.String()),
+  status: t.Optional(t.String()),
+  urgency: t.Optional(t.String()),
+  category: t.Optional(t.String()),
+  assignedTo: t.Optional(t.String()),
+  createdBy: t.Optional(t.String()),
+  q: t.Optional(t.String()),
+  page: t.Optional(t.Numeric()),
+  limit: t.Optional(t.Numeric()),
+});
+
+const createCaseT = t.Object({
+  clientId: t.Optional(t.String()),
+  summary: t.String(),
+  description: t.Optional(t.String()),
+  category: t.String(),
+  urgency: t.String(),
+  status: t.Optional(t.String()),
+  locationName: t.Optional(t.String()),
+  latitude: t.Optional(t.Numeric()),
+  longitude: t.Optional(t.Numeric()),
+  nextContact: t.Optional(t.String()),
+  source: t.Optional(t.String()),
+  aiAssisted: t.Optional(t.Boolean()),
+  aiSource: t.Optional(t.String()),
+  clientCreatedAt: t.Optional(t.String()),
+});
+
+const updateCaseT = t.Object({
+  summary: t.Optional(t.String()),
+  description: t.Optional(t.String()),
+  category: t.Optional(t.String()),
+  urgency: t.Optional(t.String()),
+  status: t.Optional(t.String()),
+  locationName: t.Optional(t.String()),
+  latitude: t.Optional(t.Numeric()),
+  longitude: t.Optional(t.Numeric()),
+  nextContact: t.Optional(t.String()),
+  assignedTo: t.Optional(t.String()),
+});
+
 
 export const casesRoute = new Elysia({ prefix: "/api/cases" })
   .get("/", ({ query, user }: any) => {
     const current = requireUser(user);
     return listCases(caseQuerySchema.parse(query), current);
-  }, { query: t.Any() })
+  }, { query: caseQueryT })
   .post("/", ({ body, user }: any) => {
     const current = requireUser(user);
     return createCase(createCaseSchema.parse(body), current.id);
-  }, { body: t.Any() })
+  }, { body: createCaseT })
   .get("/:id", async ({ params, user, set }: any) => {
     const { id } = caseParamsSchema.parse(params);
     const record = await getCase(id, requireUser(user));
@@ -44,7 +86,7 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" })
       return { error: { message: "Case not found", code: "NOT_FOUND" } };
     }
     return updated;
-  }, { body: t.Any() })
+  }, { body: updateCaseT })
   .post("/:id/notes", ({ body, params, user }: any) => {
     const { id } = caseParamsSchema.parse(params);
     return addCaseNote(id, requireUser(user), body.note);

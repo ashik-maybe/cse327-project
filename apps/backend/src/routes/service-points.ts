@@ -4,7 +4,17 @@ import { createServicePointSchema, updateServicePointSchema } from "@campbridge/
 import { requireRole, requireUser } from "../middleware/role";
 import { createServicePoint, deleteServicePoint, listServicePoints, updateServicePoint } from "../services/service-point.service";
 
-const pointBody = t.Any();
+const pointBody = t.Object({
+  name: t.Optional(t.String()),
+  category: t.Optional(t.String()),
+  area: t.Optional(t.String()),
+  description: t.Optional(t.String()),
+  contactNote: t.Optional(t.String()),
+  latitude: t.Optional(t.Numeric()),
+  longitude: t.Optional(t.Numeric()),
+  openingHours: t.Optional(t.String()),
+  isActive: t.Optional(t.Boolean()),
+});
 const pointParamsSchema = z.object({ id: z.string().uuid() });
 
 export const servicePointsRoute = new Elysia({ prefix: "/api/service-points" })

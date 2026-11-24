@@ -12,10 +12,28 @@ const safetyQuerySchema = z.object({
 });
 
 const safetyParamsSchema = z.object({ id: z.string().uuid() });
+const safetyQueryT = t.Object({
+  status: t.Optional(t.String()),
+  urgency: t.Optional(t.String()),
+  page: t.Optional(t.Numeric()),
+  limit: t.Optional(t.Numeric()),
+});
+
+const createSafetyT = t.Object({
+  clientId: t.Optional(t.String()),
+  incidentType: t.String(),
+  anonymizedDescription: t.String(),
+  originalDescription: t.Optional(t.String()),
+  storeOriginal: t.Optional(t.Boolean()),
+  approximateLocation: t.Optional(t.String()),
+  urgency: t.String(),
+  occurredAt: t.Optional(t.String()),
+});
+
 
 export const safetyRoute = new Elysia({ prefix: "/api/safety" })
   .get("/", ({ query, user }: any) => listSafetyReports(safetyQuerySchema.parse(query), requireUser(user)), {
-    query: t.Any(),
+    query: safetyQueryT,
   })
   .post("/", ({ body, user }: any) => {
     const input = createSafetySchema.parse(body);
@@ -29,7 +47,7 @@ export const safetyRoute = new Elysia({ prefix: "/api/safety" })
       urgency: input.urgency,
       occurredAt: input.occurredAt ? new Date(input.occurredAt) : undefined,
     }, requireUser(user));
-  }, { body: t.Any() })
+  }, { body: createSafetyT })
   .get("/:id", async ({ params, user, set }: any) => {
     const { id } = safetyParamsSchema.parse(params);
     const record = await getSafetyReport(id, requireUser(user));
