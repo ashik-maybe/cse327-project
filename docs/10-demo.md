@@ -1,7 +1,8 @@
 # Local demo
 
-Start PostgreSQL, run the migrations and seed, then start the backend and
-frontend as described in the root [`README.md`](../README.md).
+Start PostgreSQL, run the migrations, then seed the demo data with
+`SEED_DEMO=1 bun run db:seed`, and start the backend and frontend as described
+in the root [`README.md`](../README.md).
 
 ## Walkthrough
 

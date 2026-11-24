@@ -10,7 +10,7 @@ bun install
 cp .env.example .env
 podman compose -f podman-compose.yml up -d db
 bun run db:migrate
-bun run db:seed
+SEED_DEMO=1 bun run db:seed
 ```
 
 Start the backend and frontend in separate terminals:

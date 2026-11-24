@@ -3,6 +3,12 @@ import { caseNotes, cases, safetyReports, servicePoints, users } from "./schema"
 import { and, eq } from "drizzle-orm";
 import { hash } from "../services/auth.service";
 
+if ((process.env.SEED_DEMO ?? "0") !== "1") {
+  console.log("Demo seed skipped (set SEED_DEMO=1 to enable)");
+  await closeDb();
+  process.exit(0);
+}
+
 await dbClient.insert(users).values([
   { name: "Demo Volunteer", email: "volunteer@campbridge.local", passwordHash: hash("demo1234"), role: "volunteer" },
   { name: "Demo Lead", email: "lead@campbridge.local", passwordHash: hash("lead1234"), role: "team_lead" },
