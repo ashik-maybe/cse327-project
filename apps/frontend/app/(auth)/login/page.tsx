@@ -105,7 +105,7 @@ export default function LoginPage() {
           </Button>
         </form>
 
-        {process.env.NEXT_PUBLIC_DEMO_LOGIN !== "false" ? (
+        {process.env.NEXT_PUBLIC_DEMO_LOGIN === "true" ? (
           <div className="mt-5 space-y-2">
             <p className="text-xs font-medium text-muted-foreground">Demo accounts</p>
             <div className="flex gap-2">

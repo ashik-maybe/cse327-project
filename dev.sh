@@ -58,6 +58,7 @@ export CORS_ORIGIN="${CORS_ORIGIN:-http://localhost:3000}"
 export SESSION_SECRET="${SESSION_SECRET:-campbridge-development-secret}"
 export AUTH_COOKIE_NAME="${AUTH_COOKIE_NAME:-campbridge_session}"
 export NEXT_PUBLIC_API_BASE_URL="${NEXT_PUBLIC_API_BASE_URL:-/api}"
+export NEXT_PUBLIC_DEMO_LOGIN="${NEXT_PUBLIC_DEMO_LOGIN:-true}"
 export SEED_DEMO="${SEED_DEMO:-1}"
 
 printf 'Starting PostgreSQL...\n'
