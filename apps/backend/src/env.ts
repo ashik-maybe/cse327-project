@@ -38,3 +38,37 @@ export const env = {
   aiModel: (process.env.AI_MODEL ?? process.env.GEMINI_MODEL ?? "").trim(),
   aiTimeoutMs: aiTimeoutMs(),
 };
+
+const INSECURE_SECRETS = new Set([
+  "campbridge-development-secret",
+  "change_this_in_production",
+  "change_this",
+  "secret",
+]);
+
+/** Fail closed when a production deployment keeps the known demo defaults. */
+export function assertProductionSecrets(): void {
+  if (env.nodeEnv !== "production") return;
+
+  if (
+    !process.env.SESSION_SECRET ||
+    INSECURE_SECRETS.has(env.sessionSecret) ||
+    env.sessionSecret.length < 32
+  ) {
+    throw new Error("SESSION_SECRET must be a non-default value of at least 32 characters in production");
+  }
+
+  let hostname = "localhost";
+  try {
+    hostname = new URL(env.databaseUrl).hostname;
+  } catch {
+    // An invalid URL will fail when the DB client connects; ignore here.
+  }
+  const isLocal = ["localhost", "127.0.0.1", "::1", "db"].includes(hostname);
+  const usesDemoPassword =
+    env.databaseUrl.includes(":campbridge@") ||
+    process.env.POSTGRES_PASSWORD === "campbridge";
+  if (!isLocal && usesDemoPassword) {
+    throw new Error("DATABASE_URL must not use the demo database password in production");
+  }
+}
