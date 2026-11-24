@@ -20,11 +20,16 @@ export type PendingCaseUpdate = {
   createdAt: number
 }
 
+export type FailedSyncPayload =
+  | { kind: "create"; body: CreateCaseInput & { clientId: string }; clientId: string }
+  | { kind: "update"; caseId: string; patch: CaseUpdatePatch };
+
 export type FailedSync = {
   id: string
   ownerId: string
   label: string
   error: string
+  payload: FailedSyncPayload
   createdAt: number
 }
 
@@ -91,8 +96,13 @@ function notifySyncFailed() {
   pendingChannel?.postMessage("failed")
 }
 
-async function recordSyncFailure(ownerId: string, label: string, error: string): Promise<void> {
-  await getDb().failedSync.put({ id: newId(), ownerId, label, error, createdAt: Date.now() })
+async function recordSyncFailure(
+  ownerId: string,
+  label: string,
+  error: string,
+  payload: FailedSyncPayload
+): Promise<void> {
+  await getDb().failedSync.put({ id: newId(), ownerId, label, error, payload, createdAt: Date.now() })
   notifySyncFailed()
 }
 
@@ -103,6 +113,21 @@ export async function listFailedSync(ownerId: string): Promise<FailedSync[]> {
 
 export async function dismissFailedSync(id: string): Promise<void> {
   await getDb().failedSync.delete(id)
+  notifySyncFailed()
+}
+
+/** Re-queue a failed mutation so a user can retry after fixing the cause. */
+export async function retryFailedSync(id: string): Promise<void> {
+  const failed = await getDb().failedSync.get(id)
+  if (!failed) return
+  const payload = failed.payload
+  if (payload.kind === "create") {
+    await enqueueCase(payload.body, failed.ownerId)
+  } else {
+    await enqueueCaseUpdate(payload.caseId, payload.patch, failed.ownerId)
+  }
+  await getDb().failedSync.delete(id)
+  notifyPendingCasesChanged()
   notifySyncFailed()
 }
 
@@ -271,7 +296,11 @@ async function doReplayPendingCases(ownerId: string): Promise<{ synced: number; 
       break
     }
     if (res.status === 429 || res.status >= 500) break
-    await recordSyncFailure(ownerId, item.body.summary?.slice(0, 80) || "Queued case", `HTTP ${res.status}`)
+    await recordSyncFailure(ownerId, item.body.summary?.slice(0, 80) || "Queued case", `HTTP ${res.status}`, {
+      kind: "create",
+      body: item.body,
+      clientId: item.clientId,
+    })
     await removePendingCase(item.clientId)
   }
   const updates = await listPendingUpdates(ownerId)
@@ -292,11 +321,19 @@ async function doReplayPendingCases(ownerId: string): Promise<{ synced: number; 
           break
         }
         if (error.status === 429 || error.status >= 500) break
-        await recordSyncFailure(ownerId, label, error.message)
+        await recordSyncFailure(ownerId, label, error.message, {
+          kind: "update",
+          caseId: item.caseId,
+          patch: item.patch,
+        })
         await removePendingUpdate(item.id)
         continue
       }
-      await recordSyncFailure(ownerId, label, "Unknown sync error")
+      await recordSyncFailure(ownerId, label, "Unknown sync error", {
+        kind: "update",
+        caseId: item.caseId,
+        patch: item.patch,
+      })
       await removePendingUpdate(item.id)
     }
   }

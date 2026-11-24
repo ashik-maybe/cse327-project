@@ -11,7 +11,7 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { DesktopNav, MobileNav } from "@/components/app-nav"
 import { useAuth } from "@/lib/auth"
 import { authApi } from "@/lib/api"
-import { usePendingCount, purgePending, useSyncFailures, dismissFailedSync } from "@/lib/offline"
+import { usePendingCount, purgePending, useSyncFailures, dismissFailedSync, retryFailedSync } from "@/lib/offline"
 
 function subscribeOnlineStatus(callback: () => void) {
   window.addEventListener("online", callback)
@@ -127,13 +127,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <span>
                       {failure.label} could not sync: {failure.error}
                     </span>
-                    <button
-                      type="button"
-                      className="text-xs underline underline-offset-2"
-                      onClick={() => void dismissFailedSync(failure.id)}
-                    >
-                      Dismiss
-                    </button>
+                    <span className="flex gap-3">
+                      <button
+                        type="button"
+                        className="text-xs underline underline-offset-2"
+                        onClick={() => void retryFailedSync(failure.id)}
+                      >
+                        Retry
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs underline underline-offset-2"
+                        onClick={() => void dismissFailedSync(failure.id)}
+                      >
+                        Dismiss
+                      </button>
+                    </span>
                   </AlertDescription>
                 </Alert>
               ))}
