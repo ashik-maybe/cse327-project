@@ -1,80 +1,68 @@
+import { eq, sql } from "drizzle-orm";
+import { dbClient } from "../db/client";
+import { rateLimits } from "../db/schema";
 import { env } from "../env";
-
-type RateLimitBucket = { count: number; resetAt: number };
 
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 10;
-const SWEEP_THRESHOLD = 1000;
 
-export function createRateLimiter(maxAttempts: number = MAX_ATTEMPTS, windowMs: number = WINDOW_MS) {
-  const buckets = new Map<string, RateLimitBucket>();
+/** Atomic fixed-window counter shared by every API replica through Postgres. */
+async function consume(key: string, maxAttempts: number, windowMs: number): Promise<boolean> {
+  const now = Date.now();
+  const windowIndex = Math.floor(now / windowMs);
+  const bucketKey = `${key}:${windowIndex}`;
 
-  function sweep(now: number) {
-    for (const [key, bucket] of buckets) {
-      if (bucket.resetAt <= now) buckets.delete(key);
-    }
+  await dbClient
+    .insert(rateLimits)
+    .values({ key: bucketKey, windowStart: new Date(windowIndex * windowMs), count: 1 })
+    .onConflictDoUpdate({
+      target: rateLimits.key,
+      set: { count: sql`${rateLimits.count} + 1` },
+    });
+
+  const [row] = await dbClient
+    .select({ count: rateLimits.count })
+    .from(rateLimits)
+    .where(eq(rateLimits.key, bucketKey))
+    .limit(1);
+
+  // Opportunistic cleanup keeps the table bounded without a background job.
+  if (Math.random() < 0.01) {
+    await dbClient
+      .delete(rateLimits)
+      .where(sql`${rateLimits.windowStart} < ${new Date(now - windowMs * 2)}`);
   }
 
-  return function rateLimitBeforeHandle({ request, server, set }: any) {
-    const now = Date.now();
-    if (buckets.size > SWEEP_THRESHOLD) sweep(now);
+  return (row?.count ?? 0) <= maxAttempts;
+}
 
-    // X-Forwarded-For is client-controlled unless a trusted proxy sets it.
-    const forwarded = env.trustProxy
-      ? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-      : undefined;
-    const socket = server?.requestIP?.(request)?.address;
-    const ip = forwarded ?? socket ?? "unknown";
+function clientKey(request: Request): string {
+  const forwarded = env.trustProxy
+    ? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    : undefined;
+  return forwarded ?? "unknown";
+}
 
-    let bucket = buckets.get(ip);
-    if (!bucket || bucket.resetAt <= now) {
-      bucket = { count: 0, resetAt: now + windowMs };
-      buckets.set(ip, bucket);
-    }
-    bucket.count += 1;
-
-    if (bucket.count > maxAttempts) {
+export function createRateLimiter(maxAttempts: number = MAX_ATTEMPTS, windowMs: number = WINDOW_MS) {
+  return async function rateLimitBeforeHandle({ request, set }: any) {
+    const allowed = await consume(clientKey(request), maxAttempts, windowMs);
+    if (!allowed) {
       set.status = 429;
       return { error: { message: "Too many attempts", code: "RATE_LIMITED" } };
     }
   };
 }
 
-export const authRateLimit = createRateLimiter();
-
-// Per-user limiter for cost-bearing AI routes. Falls back to the client IP when
-// the route is somehow reached without a session.
 export function createUserRateLimiter(maxAttempts = 30, windowMs = WINDOW_MS) {
-  const buckets = new Map<string, RateLimitBucket>();
-
-  function sweep(now: number) {
-    for (const [key, bucket] of buckets) {
-      if (bucket.resetAt <= now) buckets.delete(key);
-    }
-  }
-
-  return function userRateLimitBeforeHandle({ user, request, server, set }: any) {
-    const now = Date.now();
-    if (buckets.size > SWEEP_THRESHOLD) sweep(now);
-
-    const forwarded = env.trustProxy
-      ? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-      : undefined;
-    const socket = server?.requestIP?.(request)?.address;
-    const key = user?.id ?? forwarded ?? socket ?? "unknown";
-
-    let bucket = buckets.get(key);
-    if (!bucket || bucket.resetAt <= now) {
-      bucket = { count: 0, resetAt: now + windowMs };
-      buckets.set(key, bucket);
-    }
-    bucket.count += 1;
-
-    if (bucket.count > maxAttempts) {
+  return async function userRateLimitBeforeHandle({ user, request, set }: any) {
+    const key = user?.id ?? clientKey(request);
+    const allowed = await consume(key, maxAttempts, windowMs);
+    if (!allowed) {
       set.status = 429;
       return { error: { message: "Too many AI requests", code: "RATE_LIMITED" } };
     }
   };
 }
 
+export const authRateLimit = createRateLimiter();
 export const aiRateLimit = createUserRateLimiter();
