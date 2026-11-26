@@ -22,6 +22,32 @@ function markerIcon(color: string, selected = false) {
   })
 }
 
+function BoundsController({
+  points,
+  selectedPointId,
+}: {
+  points: ServicePointRecord[]
+  selectedPointId: string | null
+}) {
+  const map = useMap()
+
+  useEffect(() => {
+    if (selectedPointId) return
+    if (points.length === 0) {
+      map.setView(CAMP_CENTER, 14)
+      return
+    }
+    const bounds = L.latLngBounds(points.map((point) => [point.latitude, point.longitude]))
+    if (points.length === 1) {
+      map.setView(bounds.getCenter(), 15)
+      return
+    }
+    map.fitBounds(bounds.pad(0.2), { maxZoom: 16 })
+  }, [map, points, selectedPointId])
+
+  return null
+}
+
 function SelectionController({
   points,
   selectedPointId,
@@ -67,12 +93,16 @@ export default function ServiceMap({ points, selectedPointId, onSelect }: Servic
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <BoundsController points={points} selectedPointId={selectedPointId} />
       <SelectionController points={points} selectedPointId={selectedPointId} markerRefs={markerRefs} />
       {points.map((point) => (
         <Marker
           key={point.id}
           position={[point.latitude, point.longitude]}
           icon={markerIcon(categoryColor(point.category), selectedPointId === point.id)}
+          title={`${point.name} (${categoryLabel(point.category)})`}
+          alt={`${point.name}, ${categoryLabel(point.category)}`}
+          keyboard
           ref={(instance) => {
             markerRefs.current[point.id] = instance
           }}

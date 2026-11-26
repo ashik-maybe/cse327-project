@@ -113,15 +113,15 @@ export default function MapPage() {
       ) : null}
 
       <Card className="relative z-0 overflow-hidden p-0">
-        <CardContent className="h-[420px] p-0">
+        <CardContent className="h-[320px] p-0 sm:h-[420px]">
           {query.isLoading ? (
-            <div className="flex h-full items-center justify-center">
+            <div className="flex h-full items-center justify-center" aria-busy="true">
               <LoadingState label="Loading service points…" />
             </div>
           ) : null}
           {query.isError ? (
             <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
-              Map unavailable. Use the list below.
+              Map unavailable. Use the list below or retry.
             </div>
           ) : null}
           {query.data ? (
@@ -135,7 +135,28 @@ export default function MapPage() {
       </Card>
 
       {query.data && query.data.length === 0 ? (
-        <EmptyState title="No service points" description="No active points match this filter." />
+        <EmptyState
+          title={category === "all" ? "No service points yet" : "No points match this filter"}
+          description={
+            category === "all"
+              ? "Active service points will appear here when they are added."
+              : "Try a different category or clear the filter."
+          }
+          action={
+            category !== "all" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setCategory("all")
+                  setSelectedPointId(null)
+                }}
+              >
+                Clear filter
+              </Button>
+            ) : undefined
+          }
+        />
       ) : null}
 
       {query.data && query.data.length > 0 ? (
