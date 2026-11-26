@@ -65,22 +65,34 @@ export default function CaseDetailPage() {
       const patch: CaseUpdatePatch = { assignedTo }
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         await enqueueCaseUpdate(id, patch, user?.id ?? "")
-        return { queued: true as const }
+        return { queued: true as const, patch }
       }
       try {
-        return await casesApi.update(id, patch)
+        const result = await casesApi.update(id, patch)
+        return { queued: false as const, result }
       } catch (error) {
         const networkFailure =
           error instanceof ApiError &&
           (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT")
         if (networkFailure) {
           await enqueueCaseUpdate(id, patch, user?.id ?? "")
-          return { queued: true as const }
+          return { queued: true as const, patch }
         }
         throw error
       }
     },
-    onSuccess: () => {
+    onSuccess: (data, assignedTo) => {
+      if (data.queued) {
+        const assigneeName =
+          assignedTo === null
+            ? null
+            : volunteersQuery.data?.find((volunteer) => volunteer.id === assignedTo)?.name ?? null
+        queryClient.setQueryData(["cases", id], (current: unknown) => {
+          if (!current || typeof current !== "object") return current
+          return { ...current, assignedTo, assigneeName }
+        })
+        return
+      }
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
       void queryClient.invalidateQueries({ queryKey: ["cases"] })
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
@@ -92,22 +104,30 @@ export default function CaseDetailPage() {
       const patch: CaseUpdatePatch = { status }
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         await enqueueCaseUpdate(id, patch, user?.id ?? "")
-        return { queued: true as const }
+        return { queued: true as const, patch }
       }
       try {
-        return await casesApi.update(id, patch)
+        const result = await casesApi.update(id, patch)
+        return { queued: false as const, result }
       } catch (error) {
         const networkFailure =
           error instanceof ApiError &&
           (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT")
         if (networkFailure) {
           await enqueueCaseUpdate(id, patch, user?.id ?? "")
-          return { queued: true as const }
+          return { queued: true as const, patch }
         }
         throw error
       }
     },
-    onSuccess: () => {
+    onSuccess: (data, status) => {
+      if (data.queued) {
+        queryClient.setQueryData(["cases", id], (current: unknown) => {
+          if (!current || typeof current !== "object") return current
+          return { ...current, status }
+        })
+        return
+      }
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
       void queryClient.invalidateQueries({ queryKey: ["cases"] })
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
@@ -188,7 +208,12 @@ export default function CaseDetailPage() {
                   <SelectItem value="resolved">Resolved</SelectItem>
                 </SelectContent>
               </Select>
-              {statusMutation.data && "queued" in statusMutation.data ? (
+              {statusMutation.isError ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {statusMutation.error instanceof Error ? statusMutation.error.message : "Could not update status."}
+                </p>
+              ) : null}
+              {statusMutation.data?.queued === true ? (
                 <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
                   Queued — will sync when online
                 </p>
@@ -269,7 +294,7 @@ export default function CaseDetailPage() {
                     {assignMutation.error instanceof Error ? assignMutation.error.message : "Could not assign case."}
                   </p>
                 ) : null}
-                {assignMutation.data && "queued" in assignMutation.data ? (
+                {assignMutation.data?.queued === true ? (
                   <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
                     Queued — will sync when online
                   </p>
@@ -308,6 +333,11 @@ export default function CaseDetailPage() {
               aria-label="New note"
               rows={3}
             />
+            {addNote.isError ? (
+              <p className="text-xs text-destructive" role="alert">
+                {addNote.error instanceof Error ? addNote.error.message : "Could not add note. Your draft is still here."}
+              </p>
+            ) : null}
             <div className="flex justify-end">
               <Button type="submit" size="sm" disabled={!note.trim() || addNote.isPending}>
                 <PaperPlaneTilt data-icon="inline-start" aria-hidden />

@@ -24,11 +24,13 @@ function StatCard({
   value,
   icon: Icon,
   tone = "default",
+  href,
 }: {
   label: string
   value: number
   icon: React.ComponentType<{ className?: string }>
   tone?: "default" | "danger" | "warning"
+  href?: string
 }) {
   const toneClass =
     tone === "danger"
@@ -37,8 +39,8 @@ function StatCard({
         ? "text-amber-600 dark:text-amber-400"
         : "text-primary"
 
-  return (
-    <Card>
+  const content = (
+    <Card className={href ? "transition-colors hover:bg-muted/50" : undefined}>
       <CardContent className="flex items-center justify-between gap-3 py-4">
         <div>
           <p className="text-xs font-medium text-muted-foreground">{label}</p>
@@ -50,6 +52,16 @@ function StatCard({
       </CardContent>
     </Card>
   )
+
+  if (href) {
+    return (
+      <Link href={href} className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        {content}
+      </Link>
+    )
+  }
+
+  return content
 }
 
 export default function DashboardPage() {
@@ -77,6 +89,9 @@ export default function DashboardPage() {
           {isLead
             ? "Monitor the queue and keep urgent cases moving."
             : "Your assigned work and recent community requests."}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Stale = 72h · High urgency includes unresolved high + critical
         </p>
       </div>
 
@@ -111,19 +126,19 @@ export default function DashboardPage() {
 
       {data && data.role === "volunteer" ? (
         <section aria-label="Your numbers" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="High urgency" value={data.highUrgencyCount} icon={Warning} tone="danger" />
-          <StatCard label="Stale cases" value={data.staleCaseCount} icon={Clock} tone="warning" />
-          <StatCard label="Assigned to me" value={data.assignedToMeCount} icon={UserCircleCheck} />
-          <StatCard label="Recent cases" value={data.recentCaseCount} icon={FolderOpen} />
+          <StatCard label="High urgency" value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
+          <StatCard label="Stale cases" value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
+          <StatCard label="Assigned to me" value={data.assignedToMeCount} icon={UserCircleCheck} href="/cases" />
+          <StatCard label="Recent cases" value={data.recentCaseCount} icon={FolderOpen} href="/cases" />
         </section>
       ) : null}
 
       {data && data.role === "team_lead" ? (
         <section aria-label="Team numbers" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="High urgency" value={data.highUrgencyCount} icon={Warning} tone="danger" />
-          <StatCard label="Stale cases" value={data.staleCaseCount} icon={Clock} tone="warning" />
-          <StatCard label="Unassigned" value={data.unassignedCount} icon={UserCircleCheck} />
-          <StatCard label="Recent safety reports" value={data.recentSafetyCount} icon={ShieldWarning} />
+          <StatCard label="High urgency" value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
+          <StatCard label="Stale cases" value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
+          <StatCard label="Unassigned" value={data.unassignedCount} icon={UserCircleCheck} href="/cases" />
+          <StatCard label="Recent safety reports" value={data.recentSafetyCount} icon={ShieldWarning} href="/safety" />
         </section>
       ) : null}
 

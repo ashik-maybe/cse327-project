@@ -318,7 +318,16 @@ export default function NewCasePage() {
                   type="button"
                   variant="ghost"
                   size="xs"
-                  onClick={() => setCoordinatesOpen((open) => !open)}
+                  onClick={() =>
+                    setCoordinatesOpen((open) => {
+                      const next = !open
+                      if (!next) {
+                        form.setValue("latitude", undefined, { shouldValidate: true })
+                        form.setValue("longitude", undefined, { shouldValidate: true })
+                      }
+                      return next
+                    })
+                  }
                 >
                   {coordinatesOpen ? "Hide" : "Add"}
                 </Button>

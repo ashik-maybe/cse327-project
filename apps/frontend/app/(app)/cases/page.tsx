@@ -3,6 +3,7 @@
 import { useDeferredValue, useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
+import { useSearchParams } from "next/navigation"
 import { MagnifyingGlass, Plus, MapPin, CaretLeft, CaretRight } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -62,10 +63,11 @@ function CaseRow({ item }: { item: CaseRecord }) {
 
 export default function CasesPage() {
   const { user } = useAuth()
-  const [q, setQ] = useState("")
-  const [status, setStatus] = useState<string>("all")
-  const [urgency, setUrgency] = useState<string>("all")
-  const [category, setCategory] = useState<string>("all")
+  const searchParams = useSearchParams()
+  const [q, setQ] = useState(() => searchParams.get("q") ?? "")
+  const [status, setStatus] = useState<string>(() => searchParams.get("status") ?? "all")
+  const [urgency, setUrgency] = useState<string>(() => searchParams.get("urgency") ?? "all")
+  const [category, setCategory] = useState<string>(() => searchParams.get("category") ?? "all")
   const [page, setPage] = useState(1)
   const pendingCount = usePendingCount(user?.id)
 
