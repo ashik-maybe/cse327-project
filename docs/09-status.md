@@ -38,15 +38,17 @@ All eight milestones are implemented on `shared`.
 - Live API smoke: cases scopes, notes, safety projection, idempotent creates,
   AI endpoints, 404/validation contracts.
 - Both container images build; the web image starts and serves `/login` (200).
+- Voice + map code pass (2026-12-04): frontend typecheck/tests/lint PASS; backend typecheck/src tests PASS. Voice intake UI wired to real `aiApi.caseIntake` audio path with supported-format handling; map has filter/count/clear + list-marker selection sync + manage feedback hardening. Manual browser/remote-AI proof still pending.
 
 ## Not yet verified
 
 - The browser walkthrough in [`docs/10-demo.md`](10-demo.md) has not been run
-  end to end.
+  end to end (including the new voice record/analyze/apply/save and map selection flows).
 - The full compose stack (db + api + web together) has not been started after
   the container fixes.
 - A live remote AI call (Gemini or another OpenAI-compatible endpoint) with a
-  real key.
+  real key (required for real audio transcription/intake).
+- Local DB-backed HTTP integration tests were not run in this environment (Postgres not running).
 
 ## Remaining known debt
 
