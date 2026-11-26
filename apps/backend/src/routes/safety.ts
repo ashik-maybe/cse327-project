@@ -1,4 +1,5 @@
 import { Elysia, t } from "elysia";
+import { authContext } from "../middleware/auth";
 import { z } from "zod";
 import { createSafetySchema, updateSafetySchema } from "@campbridge/shared";
 import { requireUser } from "../middleware/role";
@@ -31,11 +32,11 @@ const createSafetyT = t.Object({
 });
 
 
-export const safetyRoute = new Elysia({ prefix: "/api/safety" })
-  .get("/", ({ query, user }: any) => listSafetyReports(safetyQuerySchema.parse(query), requireUser(user)), {
+export const safetyRoute = new Elysia({ prefix: "/api/safety" }).use(authContext)
+  .get("/", ({ query, user }) => listSafetyReports(safetyQuerySchema.parse(query), requireUser(user)), {
     query: safetyQueryT,
   })
-  .post("/", ({ body, user }: any) => {
+  .post("/", ({ body, user }) => {
     const input = createSafetySchema.parse(body);
     return createSafetyReport({
       clientId: input.clientId?.trim() || undefined,
@@ -48,7 +49,7 @@ export const safetyRoute = new Elysia({ prefix: "/api/safety" })
       occurredAt: input.occurredAt ? new Date(input.occurredAt) : undefined,
     }, requireUser(user));
   }, { body: createSafetyT })
-  .get("/:id", async ({ params, user, set }: any) => {
+  .get("/:id", async ({ params, user, set }) => {
     const { id } = safetyParamsSchema.parse(params);
     const record = await getSafetyReport(id, requireUser(user));
     if (!record) {
@@ -57,7 +58,7 @@ export const safetyRoute = new Elysia({ prefix: "/api/safety" })
     }
     return record;
   })
-  .patch("/:id", async ({ params, body, user, set }: any) => {
+  .patch("/:id", async ({ params, body, user, set }) => {
     const { id } = safetyParamsSchema.parse(params);
     const record = await updateSafetyReportStatus(id, updateSafetySchema.parse(body).status, requireUser(user));
     if (!record) {

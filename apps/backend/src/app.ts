@@ -1,6 +1,5 @@
 import { Elysia } from "elysia";
 import cors from "@elysiajs/cors";
-import cookie from "@elysiajs/cookie";
 import { ZodError } from "zod";
 import { aiRoute } from "./routes/ai";
 import { authRoute } from "./routes/auth";
@@ -10,8 +9,7 @@ import { dashboardRoute } from "./routes/dashboard";
 import { safetyRoute } from "./routes/safety";
 import { servicePointsRoute } from "./routes/service-points";
 import { usersRoute } from "./routes/users";
-import { getAuthenticatedUser } from "./middleware/auth";
-import { cookieValue } from "./utils/session";
+import { authContext } from "./middleware/auth";
 import { AppError, knownError } from "./utils/errors";
 import { env } from "./env";
 
@@ -27,10 +25,7 @@ export const app = new Elysia()
     if (origin === self || origin === env.corsOrigin) return;
     throw new AppError("CSRF_REJECTED");
   })
-  .use(cookie())
-  .derive(async ({ cookie: cookies }) => ({
-    user: await getAuthenticatedUser(cookieValue(cookies?.[env.authCookieName])),
-  }))
+  .use(authContext)
   .onError(({ code, error, set }) => {
     if (code === "VALIDATION") {
       set.status = 400;

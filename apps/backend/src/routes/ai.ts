@@ -1,4 +1,5 @@
 import { Elysia, t } from "elysia";
+import { authContext } from "../middleware/auth";
 import { anonymizeSchema, caseIntakeSchema, followUpSchema, triageSchema } from "@campbridge/shared";
 import { requireUser } from "../middleware/role";
 import { anonymize, caseIntake, followUp, triage } from "../services/ai/ai.service";
@@ -14,8 +15,8 @@ const aiBodyT = t.Object({
 });
 
 
-export const aiRoute = new Elysia({ prefix: "/api/ai" })
-  .post("/case-intake", async ({ body, user, set }: any) => {
+export const aiRoute = new Elysia({ prefix: "/api/ai" }).use(authContext)
+  .post("/case-intake", async ({ body, user, set }) => {
     requireUser(user);
     const input = caseIntakeSchema.parse(body);
     try {
@@ -37,16 +38,16 @@ export const aiRoute = new Elysia({ prefix: "/api/ai" })
       throw error;
     }
   }, { body: aiBodyT, beforeHandle: aiRateLimit })
-  .post("/triage", ({ body, user }: any) => {
+  .post("/triage", ({ body, user }) => {
     requireUser(user);
     return triage(triageSchema.parse(body).text);
   }, { body: aiBodyT, beforeHandle: aiRateLimit })
-  .post("/anonymize", ({ body, user }: any) => {
+  .post("/anonymize", ({ body, user }) => {
     requireUser(user);
     const input = anonymizeSchema.parse(body);
     return anonymize(input.text, input.useAi);
   }, { body: aiBodyT, beforeHandle: aiRateLimit })
-  .post("/follow-up", ({ body, user }: any) => {
+  .post("/follow-up", ({ body, user }) => {
     requireUser(user);
     const input = followUpSchema.parse(body);
     return followUp(input.summary, input.category);

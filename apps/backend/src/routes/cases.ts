@@ -1,4 +1,5 @@
 import { Elysia, t } from "elysia";
+import { authContext } from "../middleware/auth";
 import { z } from "zod";
 import { createCaseSchema, updateCaseSchema } from "@campbridge/shared";
 import { addCaseNote, createCase, getCase, listCaseNotes, listCases, updateCase } from "../services/case.service";
@@ -60,16 +61,16 @@ const updateCaseT = t.Object({
 });
 
 
-export const casesRoute = new Elysia({ prefix: "/api/cases" })
-  .get("/", ({ query, user }: any) => {
+export const casesRoute = new Elysia({ prefix: "/api/cases" }).use(authContext)
+  .get("/", ({ query, user }) => {
     const current = requireUser(user);
     return listCases(caseQuerySchema.parse(query), current);
   }, { query: caseQueryT })
-  .post("/", ({ body, user }: any) => {
+  .post("/", ({ body, user }) => {
     const current = requireUser(user);
     return createCase(createCaseSchema.parse(body), current.id);
   }, { body: createCaseT })
-  .get("/:id", async ({ params, user, set }: any) => {
+  .get("/:id", async ({ params, user, set }) => {
     const { id } = caseParamsSchema.parse(params);
     const record = await getCase(id, requireUser(user));
     if (!record) {
@@ -78,7 +79,7 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" })
     }
     return record;
   })
-  .patch("/:id", async ({ body, params, user, set }: any) => {
+  .patch("/:id", async ({ body, params, user, set }) => {
     const { id } = caseParamsSchema.parse(params);
     const updated = await updateCase(id, updateCaseSchema.parse(body), requireUser(user));
     if (!updated) {
@@ -87,11 +88,11 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" })
     }
     return updated;
   }, { body: updateCaseT })
-  .post("/:id/notes", ({ body, params, user }: any) => {
+  .post("/:id/notes", ({ body, params, user }) => {
     const { id } = caseParamsSchema.parse(params);
     return addCaseNote(id, requireUser(user), body.note);
   }, { body: t.Object({ note: t.String({ minLength: 1, maxLength: 5000 }) }) })
-  .get("/:id/notes", ({ params, user }: any) => {
+  .get("/:id/notes", ({ params, user }) => {
     const { id } = caseParamsSchema.parse(params);
     return listCaseNotes(id, requireUser(user));
   });

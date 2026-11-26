@@ -1,4 +1,5 @@
 import { Elysia, t } from "elysia";
+import { authContext } from "../middleware/auth";
 import { z } from "zod";
 import { createServicePointSchema, updateServicePointSchema } from "@campbridge/shared";
 import { requireRole, requireUser } from "../middleware/role";
@@ -17,10 +18,10 @@ const pointBody = t.Object({
 });
 const pointParamsSchema = z.object({ id: z.string().uuid() });
 
-export const servicePointsRoute = new Elysia({ prefix: "/api/service-points" })
+export const servicePointsRoute = new Elysia({ prefix: "/api/service-points" }).use(authContext)
   .get(
     "/",
-    ({ query, user }: any) => {
+    ({ query, user }) => {
       const current = requireUser(user);
       return listServicePoints({
         category: query.category,
@@ -36,7 +37,7 @@ export const servicePointsRoute = new Elysia({ prefix: "/api/service-points" })
   )
   .post(
     "/",
-    ({ body, user }: any) => {
+    ({ body, user }) => {
       requireRole(user, ["team_lead"]);
       return createServicePoint(createServicePointSchema.parse(body));
     },
@@ -44,14 +45,14 @@ export const servicePointsRoute = new Elysia({ prefix: "/api/service-points" })
   )
   .patch(
     "/:id",
-    ({ body, params, user }: any) => {
+    ({ body, params, user }) => {
       requireRole(user, ["team_lead"]);
       const { id } = pointParamsSchema.parse(params);
       return updateServicePoint(id, updateServicePointSchema.parse(body));
     },
     { body: pointBody }
   )
-  .delete("/:id", ({ params, user }: any) => {
+  .delete("/:id", ({ params, user }) => {
     requireRole(user, ["team_lead"]);
     const { id } = pointParamsSchema.parse(params);
     return deleteServicePoint(id);

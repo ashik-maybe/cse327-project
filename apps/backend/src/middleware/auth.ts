@@ -1,7 +1,10 @@
+import { Elysia } from "elysia";
+import cookie from "@elysiajs/cookie";
 import { dbClient } from "../db/client";
 import { users } from "../db/schema";
 import { eq } from "drizzle-orm";
-import { verifySession } from "../utils/session";
+import { verifySession, cookieValue } from "../utils/session";
+import { env } from "../env";
 
 export type AuthenticatedUser = {
   id: string;
@@ -17,4 +20,11 @@ export async function getAuthenticatedUser(cookieValue: string | undefined): Pro
   if (!user || user.sessionVersion !== session.version) return null;
   return { id: user.id, name: user.name, email: user.email, role: user.role };
 }
+
+/** Global derive: every route using this plugin gets a typed `user` context. */
+export const authContext = new Elysia()
+  .use(cookie())
+  .derive({ as: "global" }, async ({ cookie: cookies }) => ({
+    user: await getAuthenticatedUser(cookieValue(cookies?.[env.authCookieName])),
+  }));
 

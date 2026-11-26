@@ -1,4 +1,5 @@
 import { Elysia, t } from "elysia";
+import { authContext } from "../middleware/auth";
 import { loginSchema, registerSchema } from "@campbridge/shared";
 import { register, login, revokeSessions } from "../services/auth.service";
 import { cookieValue } from "../utils/session";
@@ -12,10 +13,10 @@ function sessionCookie(value: string, maxAgeSeconds: number) {
   return `${env.authCookieName}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
 }
 
-export const authRoute = new Elysia({ prefix: "/api/auth" })
+export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
   .post(
     "/register",
-    async ({ body }: any) => {
+    async ({ body }) => {
       const input = registerSchema.parse(body);
       return register({ ...input, role: "volunteer" });
     },
@@ -31,7 +32,7 @@ export const authRoute = new Elysia({ prefix: "/api/auth" })
   )
   .post(
     "/login",
-    async ({ body, set }: any) => {
+    async ({ body, set }) => {
       const input = loginSchema.parse(body);
       const result = await login(input.email, input.password);
       set.headers["Set-Cookie"] = sessionCookie(result.session, Math.floor(env.sessionTtlMs / 1000));
@@ -42,13 +43,13 @@ export const authRoute = new Elysia({ prefix: "/api/auth" })
       body: t.Object({ email: t.String(), password: t.String() }),
     }
   )
-  .post("/logout", async ({ set, user }: any) => {
+  .post("/logout", async ({ set, user }) => {
     const current = requireUser(user);
     await revokeSessions(current.id);
     set.headers["Set-Cookie"] = sessionCookie("", 0);
     return { ok: true };
   })
-  .get("/me", async ({ cookie }: any) => {
+  .get("/me", async ({ cookie }) => {
     const current = await getAuthenticatedUser(cookieValue(cookie?.[env.authCookieName]));
     return { user: current ? { id: current.id, name: current.name, email: current.email, role: current.role } : null };
   });
