@@ -9,6 +9,13 @@ if ((process.env.SEED_DEMO ?? "0") !== "1") {
   process.exit(0);
 }
 
+const now = Date.now();
+const hoursAgo = (hours: number) => new Date(now - hours * 60 * 60 * 1000);
+const daysAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000);
+const hoursFromNow = (hours: number) => new Date(now + hours * 60 * 60 * 1000);
+const daysFromNow = (days: number) => new Date(now + days * 24 * 60 * 60 * 1000);
+const iso = (date: Date) => date.toISOString();
+
 await dbClient.insert(users).values([
   { name: "Demo Volunteer", email: "volunteer@campbridge.local", passwordHash: await hash("demo1234"), role: "volunteer" },
   { name: "Demo Lead", email: "lead@campbridge.local", passwordHash: await hash("lead1234"), role: "team_lead" },
@@ -18,7 +25,7 @@ const [volunteer] = await dbClient.select().from(users).where(eq(users.email, "v
 const [lead] = await dbClient.select().from(users).where(eq(users.email, "lead@campbridge.local")).limit(1);
 if (!volunteer || !lead) throw new Error("seed users missing after upsert");
 
-for (const point of [
+const servicePointSeeds = [
   {
     name: "Health Post",
     category: "health_post",
@@ -73,15 +80,55 @@ for (const point of [
     openingHours: "08:00-18:00",
     contactNote: "Confidential protection support.",
   },
-]) {
-  const [existing] = await dbClient.select({ id: servicePoints.id }).from(servicePoints).where(eq(servicePoints.name, point.name)).limit(1);
-  if (existing) await dbClient.update(servicePoints).set(point).where(eq(servicePoints.id, existing.id));
-  else await dbClient.insert(servicePoints).values(point);
+  {
+    name: "Mobile Health Clinic",
+    category: "health_post",
+    latitude: 21.1905,
+    longitude: 92.1495,
+    area: "Block A",
+    openingHours: "09:00-15:00",
+    contactNote: "Visiting clinic; check weekly schedule.",
+  },
+  {
+    name: "Community Kitchen",
+    category: "food_distribution",
+    latitude: 21.1982,
+    longitude: 92.154,
+    area: "Block C",
+    openingHours: "07:00-19:00",
+    contactNote: "Community-led kitchen for shared meals.",
+  },
+  {
+    name: "Hygiene Promotion Point",
+    category: "wash_point",
+    latitude: 21.194,
+    longitude: 92.1605,
+    area: "Block D",
+    openingHours: "08:00-17:00",
+    contactNote: "Soap, buckets, and hygiene messaging.",
+  },
+  {
+    name: "Women and Girls Safe Space",
+    category: "women_safe_space",
+    latitude: 21.199,
+    longitude: 92.1505,
+    area: "Block E",
+    openingHours: "09:00-17:00",
+    contactNote: "Women-led support and referral point.",
+  },
+];
+
+for (const point of servicePointSeeds) {
+  await dbClient
+    .insert(servicePoints)
+    .values(point)
+    .onConflictDoUpdate({ target: servicePoints.name, set: point });
 }
 
 type CaseSeed = {
   clientId: string;
   owner: "volunteer" | "lead";
+  assigned: "volunteer" | "lead" | null;
   summary: string;
   description: string;
   category: "shelter" | "protection" | "food" | "wash" | "health" | "other";
@@ -94,12 +141,15 @@ type CaseSeed = {
   source: "manual" | "voice";
   aiAssisted: boolean;
   aiSource: string | null;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
 const caseSeeds: CaseSeed[] = [
   {
     clientId: "seed-case-01",
     owner: "volunteer",
+    assigned: null,
     summary: "Torn tarpaulin after storm",
     description: "Family of four reports a torn tarpaulin and leaking roof since last night's storm.",
     category: "shelter",
@@ -108,14 +158,17 @@ const caseSeeds: CaseSeed[] = [
     locationName: "Block C, Tent Point A",
     latitude: 21.1952,
     longitude: 92.1523,
-    nextContact: "2026-11-21T09:00:00Z",
+    nextContact: iso(hoursFromNow(20)),
     source: "manual",
     aiAssisted: false,
     aiSource: null,
+    createdAt: daysAgo(6),
+    updatedAt: daysAgo(5), // stale unresolved (>72h)
   },
   {
     clientId: "seed-case-02",
     owner: "volunteer",
+    assigned: "volunteer",
     summary: "Child with high fever",
     description: "Three-year-old with fever for two days; caregiver requests urgent medical attention.",
     category: "health",
@@ -124,14 +177,17 @@ const caseSeeds: CaseSeed[] = [
     locationName: "Block B, near WASH Point",
     latitude: 21.1926,
     longitude: 92.1584,
-    nextContact: "2026-11-20T08:30:00Z",
+    nextContact: iso(hoursFromNow(2)),
     source: "voice",
     aiAssisted: true,
     aiSource: "voice-transcript",
+    createdAt: hoursAgo(8),
+    updatedAt: hoursAgo(2),
   },
   {
     clientId: "seed-case-03",
     owner: "volunteer",
+    assigned: null,
     summary: "Family of six missed ration cycle",
     description: "Household missed the last two distribution cycles after losing their ration card.",
     category: "food",
@@ -140,14 +196,17 @@ const caseSeeds: CaseSeed[] = [
     locationName: "Food Distribution Point, Block A",
     latitude: 21.1888,
     longitude: 92.1452,
-    nextContact: "2026-11-23T11:00:00Z",
+    nextContact: iso(daysFromNow(2)),
     source: "manual",
     aiAssisted: false,
     aiSource: null,
+    createdAt: daysAgo(3),
+    updatedAt: daysAgo(2),
   },
   {
     clientId: "seed-case-04",
     owner: "volunteer",
+    assigned: "volunteer",
     summary: "Blocked drainage near latrine",
     description: "Standing water around the shared latrine block; residents ask for drainage clearing.",
     category: "wash",
@@ -160,10 +219,13 @@ const caseSeeds: CaseSeed[] = [
     source: "manual",
     aiAssisted: false,
     aiSource: null,
+    createdAt: daysAgo(4),
+    updatedAt: daysAgo(1),
   },
   {
     clientId: "seed-case-05",
     owner: "volunteer",
+    assigned: "volunteer",
     summary: "Unaccompanied minor spotted",
     description: "Community member reports a child traveling alone near the camp entrance.",
     category: "protection",
@@ -172,14 +234,17 @@ const caseSeeds: CaseSeed[] = [
     locationName: "CFM Desk, Camp entrance",
     latitude: 21.2015,
     longitude: 92.1461,
-    nextContact: "2026-11-20T14:00:00Z",
+    nextContact: iso(hoursFromNow(4)),
     source: "manual",
     aiAssisted: true,
     aiSource: "case-intake-assistant",
+    createdAt: hoursAgo(10),
+    updatedAt: hoursAgo(6),
   },
   {
     clientId: "seed-case-06",
     owner: "volunteer",
+    assigned: null,
     summary: "Lost ID documents replacement",
     description: "Resident lost registration documents while moving tents and needs help with replacement.",
     category: "other",
@@ -188,14 +253,17 @@ const caseSeeds: CaseSeed[] = [
     locationName: "Camp entrance, registration desk",
     latitude: 21.2005,
     longitude: 92.147,
-    nextContact: "2026-11-25T10:00:00Z",
+    nextContact: iso(daysFromNow(1)),
     source: "manual",
     aiAssisted: false,
     aiSource: null,
+    createdAt: daysAgo(5),
+    updatedAt: daysAgo(4), // stale unresolved (>72h)
   },
   {
     clientId: "seed-case-07",
     owner: "lead",
+    assigned: "lead",
     summary: "Collapse risk in temporary shelter",
     description: "Shelter structure is leaning with cracked support poles; immediate safety risk to occupants.",
     category: "shelter",
@@ -204,14 +272,17 @@ const caseSeeds: CaseSeed[] = [
     locationName: "Block D, row 12",
     latitude: 21.1968,
     longitude: 92.1622,
-    nextContact: "2026-11-20T07:00:00Z",
+    nextContact: iso(hoursFromNow(1)),
     source: "voice",
     aiAssisted: true,
     aiSource: "voice-transcript",
+    createdAt: hoursAgo(5),
+    updatedAt: hoursAgo(3),
   },
   {
     clientId: "seed-case-08",
     owner: "lead",
+    assigned: "lead",
     summary: "Elderly patient needs referral",
     description: "Elderly man with chronic pain requires a hospital referral beyond the Health Post.",
     category: "health",
@@ -220,14 +291,17 @@ const caseSeeds: CaseSeed[] = [
     locationName: "Health Post, Camp central",
     latitude: 21.2,
     longitude: 92.15,
-    nextContact: "2026-11-24T09:30:00Z",
+    nextContact: iso(daysFromNow(3)),
     source: "manual",
     aiAssisted: false,
     aiSource: null,
+    createdAt: daysAgo(3),
+    updatedAt: daysAgo(2),
   },
   {
     clientId: "seed-case-09",
     owner: "lead",
+    assigned: "lead",
     summary: "Duplicate ration card request",
     description: "Household received a second ration card by mistake and asked to return it.",
     category: "food",
@@ -240,10 +314,13 @@ const caseSeeds: CaseSeed[] = [
     source: "manual",
     aiAssisted: false,
     aiSource: null,
+    createdAt: daysAgo(7),
+    updatedAt: daysAgo(3),
   },
   {
     clientId: "seed-case-10",
     owner: "lead",
+    assigned: null,
     summary: "Water pump pressure drop",
     description: "Residents report very low water pressure at the communal pump during morning hours.",
     category: "wash",
@@ -252,10 +329,12 @@ const caseSeeds: CaseSeed[] = [
     locationName: "WASH Point, Block B",
     latitude: 21.1926,
     longitude: 92.1584,
-    nextContact: "2026-11-21T16:00:00Z",
+    nextContact: iso(hoursFromNow(6)),
     source: "manual",
     aiAssisted: true,
     aiSource: "field-report-draft",
+    createdAt: daysAgo(2),
+    updatedAt: daysAgo(1),
   },
 ];
 
@@ -266,36 +345,41 @@ let casesExisting = 0;
 
 for (const seed of caseSeeds) {
   const createdBy = ownerById[seed.owner];
+  const assignedTo = seed.assigned ? ownerById[seed.assigned] : null;
+  const values = {
+    clientId: seed.clientId,
+    createdBy,
+    assignedTo,
+    summary: seed.summary,
+    description: seed.description,
+    category: seed.category,
+    urgency: seed.urgency,
+    status: seed.status,
+    locationName: seed.locationName,
+    latitude: seed.latitude,
+    longitude: seed.longitude,
+    nextContact: seed.nextContact,
+    source: seed.source,
+    aiAssisted: seed.aiAssisted,
+    aiSource: seed.aiSource,
+    createdAt: seed.createdAt,
+    updatedAt: seed.updatedAt,
+  };
+
   const [existing] = await dbClient
     .select({ id: cases.id })
     .from(cases)
     .where(and(eq(cases.createdBy, createdBy), eq(cases.clientId, seed.clientId)))
     .limit(1);
+
   if (existing) {
+    await dbClient.update(cases).set(values).where(eq(cases.id, existing.id));
     caseIdByClientId.set(seed.clientId, existing.id);
     casesExisting += 1;
     continue;
   }
-  const [inserted] = await dbClient
-    .insert(cases)
-    .values({
-      clientId: seed.clientId,
-      createdBy,
-      assignedTo: createdBy,
-      summary: seed.summary,
-      description: seed.description,
-      category: seed.category,
-      urgency: seed.urgency,
-      status: seed.status,
-      locationName: seed.locationName,
-      latitude: seed.latitude,
-      longitude: seed.longitude,
-      nextContact: seed.nextContact,
-      source: seed.source,
-      aiAssisted: seed.aiAssisted,
-      aiSource: seed.aiSource,
-    })
-    .returning({ id: cases.id });
+
+  const [inserted] = await dbClient.insert(cases).values(values).returning({ id: cases.id });
   caseIdByClientId.set(seed.clientId, inserted.id);
   casesInserted += 1;
 }
@@ -360,7 +444,7 @@ const safetySeeds: SafetySeed[] = [
     approximateLocation: "Near Food Distribution Point, Block A",
     urgency: "high",
     status: "acknowledged",
-    occurredAt: new Date("2026-11-17T18:30:00Z"),
+    occurredAt: hoursAgo(30),
   },
   {
     clientId: "seed-safety-02",
@@ -372,7 +456,7 @@ const safetySeeds: SafetySeed[] = [
     approximateLocation: "Block B WASH point",
     urgency: "medium",
     status: "new",
-    occurredAt: new Date("2026-11-18T20:15:00Z"),
+    occurredAt: hoursAgo(10),
   },
   {
     clientId: "seed-safety-03",
@@ -384,7 +468,7 @@ const safetySeeds: SafetySeed[] = [
     approximateLocation: "Block D",
     urgency: "low",
     status: "resolved",
-    occurredAt: new Date("2026-11-15T09:00:00Z"),
+    occurredAt: daysAgo(4),
   },
 ];
 
@@ -393,16 +477,7 @@ let safetyExisting = 0;
 
 for (const seed of safetySeeds) {
   const createdBy = ownerById[seed.owner];
-  const [existing] = await dbClient
-    .select({ id: safetyReports.id })
-    .from(safetyReports)
-    .where(and(eq(safetyReports.createdBy, createdBy), eq(safetyReports.clientId, seed.clientId)))
-    .limit(1);
-  if (existing) {
-    safetyExisting += 1;
-    continue;
-  }
-  await dbClient.insert(safetyReports).values({
+  const values = {
     clientId: seed.clientId,
     createdBy,
     incidentType: seed.incidentType,
@@ -413,7 +488,18 @@ for (const seed of safetySeeds) {
     urgency: seed.urgency,
     status: seed.status,
     occurredAt: seed.occurredAt,
-  });
+  };
+  const [existing] = await dbClient
+    .select({ id: safetyReports.id })
+    .from(safetyReports)
+    .where(and(eq(safetyReports.createdBy, createdBy), eq(safetyReports.clientId, seed.clientId)))
+    .limit(1);
+  if (existing) {
+    await dbClient.update(safetyReports).set(values).where(eq(safetyReports.id, existing.id));
+    safetyExisting += 1;
+    continue;
+  }
+  await dbClient.insert(safetyReports).values(values);
   safetyInserted += 1;
 }
 

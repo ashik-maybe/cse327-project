@@ -33,6 +33,10 @@ Press `Ctrl+C` to stop them and PostgreSQL; the database volume is preserved.
 Open <http://localhost:3000>. The API runs at
 <http://localhost:4000>.
 
+Demo seed is manual and guarded by `SEED_DEMO=1` (it is skipped otherwise).
+For a fresh demo, start `db`, run `db:migrate`, then run `db:seed` with
+`SEED_DEMO=1` (or use `./dev.sh` / the compose flow below).
+
 ## Verification
 
 ```bash
@@ -51,11 +55,22 @@ Build and run the full stack with Podman:
 podman compose -f podman-compose.yml up --build
 ```
 
-Open <http://localhost:3000>. The API container applies migrations on start;
-the seeded demo data lives in the `db_data` volume and persists between runs.
+Open <http://localhost:3000>. The API container applies migrations on start.
+Seed demo data manually when you want the demo fixtures
+(`SEED_DEMO=1`), for example:
+`podman compose -f podman-compose.yml exec -e SEED_DEMO=1 api bun run db:seed`.
+Seeded data lives in the `db_data` volume and persists between runs.
 
 `BACKEND_URL` is baked into the web build (default `http://api:4000`), so a
 change to the API host requires rebuilding the `web` image.
+`NEXT_PUBLIC_DEMO_LOGIN` is also a build-time flag (default `false`); set it to
+`true` only for local/demo web builds where you want the login shortcuts.
+
+Compose defaults are local-dev only. `POSTGRES_PASSWORD` and the API
+`DATABASE_URL` default are coupled in `podman-compose.yml` (override both
+together if you change credentials). Optional backend env: `SESSION_TTL_HOURS`
+(default `168`, range `1-720`) and `TRUST_PROXY` (`false` by default; set `true`
+only behind a trusted reverse proxy).
 
 ## AI (optional)
 

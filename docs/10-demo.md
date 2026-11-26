@@ -1,8 +1,9 @@
 # Local demo
 
-Start PostgreSQL, run the migrations, then seed the demo data with
+Fresh demo path: start PostgreSQL, run migrations, then seed demo data with
 `SEED_DEMO=1 bun run db:seed`, and start the backend and frontend as described
-in the root [`README.md`](../README.md).
+in the root [`README.md`](../README.md). The seed is manual and guarded by
+`SEED_DEMO=1` (skipped otherwise). `./dev.sh` does the same for a local session.
 
 ## Walkthrough
 
@@ -25,7 +26,14 @@ in the root [`README.md`](../README.md).
    page, safety report status updates, and service-point management at
    `/map/manage`.
 
-The login screen has buttons that fill the seeded demo credentials.
+The login screen has buttons that fill the seeded demo credentials when the
+frontend is built with `NEXT_PUBLIC_DEMO_LOGIN=true` (build-time flag; default
+`false`). For local dev, set it in `.env` before starting/building the frontend;
+for container builds, pass it as a build arg/env at image build time.
+
+Backend defaults are safe for local demo (`SESSION_TTL_HOURS` defaults to 168,
+`TRUST_PROXY` defaults to `false`). In compose, `POSTGRES_PASSWORD` and the API
+`DATABASE_URL` default are coupled—change both together if overriding.
 
 ## Scope note
 

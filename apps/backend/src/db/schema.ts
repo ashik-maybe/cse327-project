@@ -68,7 +68,7 @@ export const servicePoints = pgTable("service_points", {
   openingHours: text("opening_hours"),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => ({ uniqName: uniqueIndex("service_points_name_unique").on(t.name) }));
 
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),

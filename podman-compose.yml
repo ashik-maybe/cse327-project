@@ -23,7 +23,7 @@ services:
     ports:
       - "4000:4000"
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgres://campbridge:campbridge@db:5432/campbridge}
+      DATABASE_URL: ${DATABASE_URL:-postgres://campbridge:${POSTGRES_PASSWORD:-campbridge}@db:5432/campbridge}
       PORT: "4000"
       # local demo only; override for anything public
       SESSION_SECRET: ${SESSION_SECRET:-campbridge-development-secret}

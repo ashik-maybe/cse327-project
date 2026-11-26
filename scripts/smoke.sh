@@ -18,6 +18,7 @@ cleanup() {
 		wait "$SERVER_PID" 2>/dev/null || true
 	fi
 	podman compose -f "$COMPOSE_FILE" exec -T db psql -U campbridge -d postgres -c "DROP DATABASE IF EXISTS ${DB_NAME};" >/dev/null 2>&1 || true
+	rm -f /tmp/campbridge-smoke.jar /tmp/campbridge-smoke.log
 	return "$exit_code"
 }
 trap cleanup INT TERM EXIT
