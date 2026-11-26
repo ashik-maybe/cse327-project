@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { dbClient } from "../db/client";
 import { rateLimits } from "../db/schema";
-import { env } from "../env";
+import { clientKey } from "./rate-limit-key";
+export { clientKey };
 
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 10;
@@ -34,21 +35,6 @@ async function consume(key: string, maxAttempts: number, windowMs: number): Prom
   }
 
   return (row?.count ?? 0) <= maxAttempts;
-}
-
-function clientKey(request: Request, server?: { requestIP?: (request: Request) => { address: string } | null }): string {
-  const forwarded = env.trustProxy
-    ? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    : undefined;
-  if (forwarded) return forwarded;
-
-  const ip = server?.requestIP?.(request)?.address?.trim();
-  if (ip) return ip;
-
-  // Last-resort fallback keeps behavior bounded without collapsing all clients
-  // into one shared "unknown" bucket when an IP is unavailable.
-  const ua = request.headers.get("user-agent")?.trim() || "no-ua";
-  return `unknown:${ua}`;
 }
 
 export function createRateLimiter(maxAttempts: number = MAX_ATTEMPTS, windowMs: number = WINDOW_MS) {

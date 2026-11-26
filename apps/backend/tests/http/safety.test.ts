@@ -65,4 +65,19 @@ describe("safety report original-text visibility", () => {
     }, cookie);
     expect(missing.status).toBe(404);
   });
+
+  test("replaying a clientId returns the existing safety report", async () => {
+    const cookie = await login(VOLUNTEER);
+    const payload = {
+      clientId: "safety-client-1",
+      incidentType: "other",
+      anonymizedDescription: "Anonymized",
+      urgency: "low",
+    };
+    const first = await call("POST", "/api/safety", payload, cookie);
+    const second = await call("POST", "/api/safety", payload, cookie);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.data.id).toBe(first.data.id);
+  });
 });
