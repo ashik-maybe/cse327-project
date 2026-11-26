@@ -52,6 +52,7 @@ export const SERVICE_CATEGORIES = {
   wash_point: "wash_point",
   food_distribution: "food_distribution",
   protection_desk: "protection_desk",
+  women_safe_space: "women_safe_space",
 } as const;
 
 export const AI_PROVIDERS = {

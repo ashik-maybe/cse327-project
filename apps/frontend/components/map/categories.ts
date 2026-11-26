@@ -7,6 +7,7 @@ export const SERVICE_CATEGORY_META: Record<string, { label: string; color: strin
   wash_point: { label: "WASH point", color: "#0891b2" },
   food_distribution: { label: "Food distribution", color: "#d97706" },
   protection_desk: { label: "Protection desk", color: "#7c3aed" },
+  women_safe_space: { label: "Women & girls safe space", color: "#db2777" },
 }
 
 export function categoryLabel(category: string) {
