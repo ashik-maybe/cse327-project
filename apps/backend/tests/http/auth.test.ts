@@ -55,4 +55,22 @@ describe("authentication lifecycle", () => {
     expect(result.status).toBe(401);
     expect(result.data.error.code).toBe("INVALID_CREDENTIALS");
   });
+
+  test("duplicate email registration returns a controlled 409", async () => {
+    const first = await call("POST", "/api/auth/register", {
+      name: "Dup User",
+      email: "dup@test.local",
+      password: "pass1234",
+    });
+    expect(first.status).toBe(200);
+
+    const second = await call("POST", "/api/auth/register", {
+      name: "Dup User 2",
+      email: "dup@test.local",
+      password: "pass1234",
+    });
+    expect(second.status).toBe(409);
+    expect(second.data.error.code).toBe("EMAIL_ALREADY_EXISTS");
+    expect(second.data.error.message).toBe("Email is already registered");
+  });
 });

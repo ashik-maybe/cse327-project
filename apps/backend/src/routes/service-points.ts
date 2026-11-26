@@ -45,15 +45,25 @@ export const servicePointsRoute = new Elysia({ prefix: "/api/service-points" }).
   )
   .patch(
     "/:id",
-    ({ body, params, user }) => {
+    async ({ body, params, user, set }) => {
       requireRole(user, ["team_lead"]);
       const { id } = pointParamsSchema.parse(params);
-      return updateServicePoint(id, updateServicePointSchema.parse(body));
+      const rows = await updateServicePoint(id, updateServicePointSchema.parse(body));
+      if (rows.length === 0) {
+        set.status = 404;
+        return { error: { message: "Service point not found", code: "NOT_FOUND" } };
+      }
+      return rows;
     },
     { body: pointBody }
   )
-  .delete("/:id", ({ params, user }) => {
+  .delete("/:id", async ({ params, user, set }) => {
     requireRole(user, ["team_lead"]);
     const { id } = pointParamsSchema.parse(params);
-    return deleteServicePoint(id);
+    const rows = await deleteServicePoint(id);
+    if (rows.length === 0) {
+      set.status = 404;
+      return { error: { message: "Service point not found", code: "NOT_FOUND" } };
+    }
+    return rows;
   });

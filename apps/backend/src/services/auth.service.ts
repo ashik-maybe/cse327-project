@@ -3,8 +3,13 @@ import { users } from "../db/schema";
 import { eq, sql } from "drizzle-orm";
 import { createSession } from "../utils/session";
 import { compare, hash } from "../utils/password";
+import { AppError } from "../utils/errors";
 
 export { hash, compare };
+
+function isUniqueViolation(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "23505";
+}
 
 export const register = async (body: {
   name: string;
@@ -12,21 +17,26 @@ export const register = async (body: {
   password: string;
   role?: "volunteer" | "team_lead";
 }) => {
-  const [user] = await dbClient
-    .insert(users)
-    .values({
-      name: body.name,
-      email: body.email,
-      passwordHash: hash(body.password),
-      role: body.role ?? "volunteer",
-    })
-    .returning();
-  return { user: { id: user.id, name: user.name, email: user.email, role: user.role } };
+  try {
+    const [user] = await dbClient
+      .insert(users)
+      .values({
+        name: body.name,
+        email: body.email,
+        passwordHash: await hash(body.password),
+        role: body.role ?? "volunteer",
+      })
+      .returning();
+    return { user: { id: user.id, name: user.name, email: user.email, role: user.role } };
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new AppError("EMAIL_ALREADY_EXISTS");
+    throw error;
+  }
 };
 
 export const login = async (email: string, password: string) => {
   const [row] = await dbClient.select().from(users).where(eq(users.email, email));
-  if (!row || !compare(password, row.passwordHash)) throw new Error("INVALID_CREDENTIALS");
+  if (!row || !(await compare(password, row.passwordHash))) throw new Error("INVALID_CREDENTIALS");
   return {
     session: createSession(row.id, row.sessionVersion),
     user: { id: row.id, name: row.name, email: row.email, role: row.role },

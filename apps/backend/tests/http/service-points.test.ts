@@ -50,4 +50,25 @@ describe("service point role enforcement", () => {
     expect(list.status).toBe(200);
     expect(list.data).toHaveLength(1);
   });
+
+  test("missing patch/delete returns 404 and empty patch is rejected", async () => {
+    const cookie = await login(LEAD);
+    const missingId = "11111111-2222-4333-8444-555555555555";
+
+    const patched = await call("PATCH", `/api/service-points/${missingId}`, { name: "Nope" }, cookie);
+    expect(patched.status).toBe(404);
+    expect(patched.data.error.code).toBe("NOT_FOUND");
+
+    const removed = await call("DELETE", `/api/service-points/${missingId}`, undefined, cookie);
+    expect(removed.status).toBe(404);
+    expect(removed.data.error.code).toBe("NOT_FOUND");
+
+    const created = await call("POST", "/api/service-points", point, cookie);
+    expect(created.status).toBe(200);
+    const id = created.data[0].id;
+
+    const emptyPatch = await call("PATCH", `/api/service-points/${id}`, {}, cookie);
+    expect(emptyPatch.status).toBe(400);
+    expect(emptyPatch.data.error.code).toBe("VALIDATION_ERROR");
+  });
 });

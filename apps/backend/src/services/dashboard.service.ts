@@ -1,8 +1,9 @@
-import { and, count, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { and, count, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
 import { dbClient } from "../db/client";
 import { cases, safetyReports } from "../db/schema";
 
-const staleSince = () => new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+const staleSince = () => new Date(Date.now() - 72 * 60 * 60 * 1000);
+const recentSince = () => new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
 export async function getDashboardSummary(user: { id: string; role: string }) {
   const visibility =
@@ -12,15 +13,27 @@ export async function getDashboardSummary(user: { id: string; role: string }) {
   const highUrgency = await dbClient
     .select({ total: count() })
     .from(cases)
-    .where(and(visibility, eq(cases.urgency, "high")));
+    .where(
+      and(
+        visibility,
+        or(eq(cases.urgency, "high"), eq(cases.urgency, "critical")),
+        ne(cases.status, "resolved")
+      )
+    );
   const stale = await dbClient
     .select({ total: count() })
     .from(cases)
-    .where(and(visibility, lt(cases.createdAt, staleSince()), eq(cases.status, "new")));
+    .where(and(visibility, lt(cases.updatedAt, staleSince()), ne(cases.status, "resolved")));
 
   if (user.role === "team_lead") {
-    const unassigned = await dbClient.select({ total: count() }).from(cases).where(and(isNull(cases.assignedTo), visibility));
-    const recentSafety = await dbClient.select({ total: count() }).from(safetyReports).where(gt(safetyReports.createdAt, staleSince()));
+    const unassigned = await dbClient
+      .select({ total: count() })
+      .from(cases)
+      .where(and(isNull(cases.assignedTo), visibility));
+    const recentSafety = await dbClient
+      .select({ total: count() })
+      .from(safetyReports)
+      .where(gt(safetyReports.createdAt, recentSince()));
     return {
       role: "team_lead" as const,
       highUrgencyCount: Number(highUrgency[0]?.total ?? 0),
@@ -34,7 +47,7 @@ export async function getDashboardSummary(user: { id: string; role: string }) {
   const recent = await dbClient
     .select({ total: count() })
     .from(cases)
-    .where(and(visibility, gt(cases.createdAt, staleSince())));
+    .where(and(visibility, gt(cases.createdAt, recentSince())));
   return {
     role: "volunteer" as const,
     highUrgencyCount: Number(highUrgency[0]?.total ?? 0),

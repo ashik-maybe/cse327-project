@@ -16,6 +16,11 @@ export const createServicePointSchema = z.object({
   openingHours: z.string().optional(),
 });
 
-export const updateServicePointSchema = createServicePointSchema.partial().extend({
-  isActive: z.boolean().optional(),
-});
+export const updateServicePointSchema = createServicePointSchema
+  .partial()
+  .extend({
+    isActive: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "At least one field must be provided",
+  });

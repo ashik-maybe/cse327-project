@@ -21,9 +21,9 @@ export async function resetDb() {
     sql`TRUNCATE "case_notes", "safety_reports", "cases", "service_points", "rate_limits", "users" RESTART IDENTITY CASCADE`
   );
   await testDb.insert(users).values([
-    { name: "Test Volunteer", email: VOLUNTEER, passwordHash: hash("pass1234"), role: "volunteer" },
-    { name: "Test Lead", email: LEAD, passwordHash: hash("pass1234"), role: "team_lead" },
-    { name: "Other Volunteer", email: OTHER, passwordHash: hash("pass1234"), role: "volunteer" },
+    { name: "Test Volunteer", email: VOLUNTEER, passwordHash: await hash("pass1234"), role: "volunteer" },
+    { name: "Test Lead", email: LEAD, passwordHash: await hash("pass1234"), role: "team_lead" },
+    { name: "Other Volunteer", email: OTHER, passwordHash: await hash("pass1234"), role: "volunteer" },
   ]);
 }
 

@@ -1,6 +1,7 @@
 import { and, count, desc, eq } from "drizzle-orm";
 import { dbClient } from "../db/client";
 import { safetyReports } from "../db/schema";
+import { AppError } from "../utils/errors";
 
 type User = { id: string; role: string };
 
@@ -46,7 +47,8 @@ export async function createSafetyReport(input: typeof safetyReports.$inferInser
     .returning();
   if (record) return toView(record, user);
   const existing = clientId ? await findSafetyReportByClientId(clientId, user.id) : null;
-  return existing ? toView(existing, user) : null;
+  if (existing) return toView(existing, user);
+  throw new AppError("SAFETY_REPORT_CONFLICT");
 }
 
 async function findSafetyReportByClientId(clientId: string, userId: string) {

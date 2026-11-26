@@ -10,8 +10,8 @@ if ((process.env.SEED_DEMO ?? "0") !== "1") {
 }
 
 await dbClient.insert(users).values([
-  { name: "Demo Volunteer", email: "volunteer@campbridge.local", passwordHash: hash("demo1234"), role: "volunteer" },
-  { name: "Demo Lead", email: "lead@campbridge.local", passwordHash: hash("lead1234"), role: "team_lead" },
+  { name: "Demo Volunteer", email: "volunteer@campbridge.local", passwordHash: await hash("demo1234"), role: "volunteer" },
+  { name: "Demo Lead", email: "lead@campbridge.local", passwordHash: await hash("lead1234"), role: "team_lead" },
 ]).onConflictDoNothing({ target: users.email });
 
 const [volunteer] = await dbClient.select().from(users).where(eq(users.email, "volunteer@campbridge.local")).limit(1);

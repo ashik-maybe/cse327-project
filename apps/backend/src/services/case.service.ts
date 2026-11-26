@@ -69,7 +69,7 @@ export async function createCase(input: CreateCaseInput, userId: string) {
   if (caseRecord) return { case: caseRecord, created: true };
   // Another request won the race; return the row it inserted.
   const existing = clientId ? await findCaseByClientId(clientId, userId) : null;
-  if (!existing) throw new Error("CASE_CONFLICT");
+  if (!existing) throw new AppError("CASE_CONFLICT");
   return { case: existing, created: false };
 }
 

@@ -36,16 +36,24 @@ async function consume(key: string, maxAttempts: number, windowMs: number): Prom
   return (row?.count ?? 0) <= maxAttempts;
 }
 
-function clientKey(request: Request): string {
+function clientKey(request: Request, server?: { requestIP?: (request: Request) => { address: string } | null }): string {
   const forwarded = env.trustProxy
     ? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
     : undefined;
-  return forwarded ?? "unknown";
+  if (forwarded) return forwarded;
+
+  const ip = server?.requestIP?.(request)?.address?.trim();
+  if (ip) return ip;
+
+  // Last-resort fallback keeps behavior bounded without collapsing all clients
+  // into one shared "unknown" bucket when an IP is unavailable.
+  const ua = request.headers.get("user-agent")?.trim() || "no-ua";
+  return `unknown:${ua}`;
 }
 
 export function createRateLimiter(maxAttempts: number = MAX_ATTEMPTS, windowMs: number = WINDOW_MS) {
-  return async function rateLimitBeforeHandle({ request, set }: any) {
-    const allowed = await consume(clientKey(request), maxAttempts, windowMs);
+  return async function rateLimitBeforeHandle({ request, server, set }: any) {
+    const allowed = await consume(clientKey(request, server), maxAttempts, windowMs);
     if (!allowed) {
       set.status = 429;
       return { error: { message: "Too many attempts", code: "RATE_LIMITED" } };
@@ -54,8 +62,8 @@ export function createRateLimiter(maxAttempts: number = MAX_ATTEMPTS, windowMs: 
 }
 
 export function createUserRateLimiter(maxAttempts = 30, windowMs = WINDOW_MS) {
-  return async function userRateLimitBeforeHandle({ user, request, set }: any) {
-    const key = user?.id ?? clientKey(request);
+  return async function userRateLimitBeforeHandle({ user, request, server, set }: any) {
+    const key = user?.id ?? clientKey(request, server);
     const allowed = await consume(key, maxAttempts, windowMs);
     if (!allowed) {
       set.status = 429;

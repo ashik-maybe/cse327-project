@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { cases, users } from "../../src/db/schema";
 import { hash } from "../../src/utils/password";
+import { getDashboardSummary } from "../../src/services/dashboard.service";
 import { resetDb, testDb, userId, VOLUNTEER } from "../http/helpers";
 
 describe("database migrations and constraints", () => {
@@ -24,7 +25,7 @@ describe("database migrations and constraints", () => {
       await testDb.insert(users).values({
         name: "Duplicate",
         email: VOLUNTEER,
-        passwordHash: hash("pass1234"),
+        passwordHash: await hash("pass1234"),
         role: "volunteer",
       });
     } catch {

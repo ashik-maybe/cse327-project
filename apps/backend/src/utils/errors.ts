@@ -4,7 +4,10 @@ export type KnownErrorCode =
   | "INVALID_CREDENTIALS"
   | "INVALID_ASSIGNEE"
   | "NOT_FOUND"
-  | "CSRF_REJECTED";
+  | "CSRF_REJECTED"
+  | "EMAIL_ALREADY_EXISTS"
+  | "CASE_CONFLICT"
+  | "SAFETY_REPORT_CONFLICT";
 
 export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: string }> = {
   UNAUTHORIZED: { status: 401, message: "Authentication required" },
@@ -13,6 +16,9 @@ export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: str
   INVALID_ASSIGNEE: { status: 400, message: "Assignee must be a volunteer" },
   NOT_FOUND: { status: 404, message: "Not found" },
   CSRF_REJECTED: { status: 403, message: "Cross-site request rejected" },
+  EMAIL_ALREADY_EXISTS: { status: 409, message: "Email is already registered" },
+  CASE_CONFLICT: { status: 409, message: "Case could not be created due to a conflict" },
+  SAFETY_REPORT_CONFLICT: { status: 409, message: "Safety report could not be created due to a conflict" },
 };
 
 export class AppError extends Error {
