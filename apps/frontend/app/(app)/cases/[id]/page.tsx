@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, MapPin, User, Clock, PaperPlaneTilt, ChatCircleText } from "@phosphor-icons/react"
+import { ArrowLeft, MapPin, User, Clock, PaperPlaneTilt, ChatCircleText, Sparkle } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
@@ -18,7 +18,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { CategoryLabel, StatusBadge, UrgencyBadge } from "@/components/case-badges"
 import { useAuth } from "@/lib/auth"
-import { ApiError, casesApi, usersApi } from "@/lib/api"
+import { ApiError, aiApi, casesApi, usersApi } from "@/lib/api"
 import { enqueueCaseUpdate, type CaseUpdatePatch } from "@/lib/offline"
 
 function formatDateTime(value?: string | null) {
@@ -140,6 +140,10 @@ export default function CaseDetailPage() {
       setNote("")
       void queryClient.invalidateQueries({ queryKey: ["cases", id, "notes"] })
     },
+  })
+
+  const followUpMutation = useMutation({
+    mutationFn: (input: { summary: string; category: string }) => aiApi.followUp(input),
   })
 
   if (caseQuery.isLoading) {
@@ -318,6 +322,52 @@ export default function CaseDetailPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium">AI follow-up suggestion</p>
+                <p className="text-xs text-muted-foreground">Generate a draft note. You can edit before adding.</p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={followUpMutation.isPending}
+                onClick={() => followUpMutation.mutate({ summary: item.summary, category: item.category })}
+              >
+                <Sparkle data-icon="inline-start" aria-hidden />
+                {followUpMutation.isPending ? "Suggesting…" : "Suggest follow-up"}
+              </Button>
+            </div>
+
+            {followUpMutation.isError ? (
+              <p className="text-xs text-destructive" role="alert">
+                {followUpMutation.error instanceof Error ? followUpMutation.error.message : "Could not generate a suggestion."}
+              </p>
+            ) : null}
+
+            {followUpMutation.data ? (
+              <div className="space-y-2 rounded-md border bg-background p-3">
+                <p className="text-sm whitespace-pre-wrap">{followUpMutation.data.suggestion}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">Provider: {followUpMutation.data.provider}</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const suggestion = followUpMutation.data?.suggestion
+                      if (!suggestion) return
+                      setNote((current) => (current.trim() ? `${current.trim()}\n\n${suggestion}` : suggestion))
+                    }}
+                  >
+                    Insert into note
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
           <form
             className="space-y-2"
             onSubmit={(event) => {
