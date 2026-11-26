@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useForm, useWatch } from "react-hook-form"
@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { z } from "zod"
 import { createCaseSchema } from "@campbridge/shared"
-import { ArrowLeft, Sparkle, PaperPlaneTilt } from "@phosphor-icons/react"
+import { ArrowLeft, Microphone, PaperPlaneTilt, Sparkle, Stop, Trash } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -25,6 +25,16 @@ import {
 import { ApiError, aiApi, casesApi, type CaseIntakeInput, type CaseIntakeResponse } from "@/lib/api"
 import { enqueueCase, newId } from "@/lib/offline"
 import { useAuth } from "@/lib/auth"
+import {
+  MAX_AUDIO_BASE64_CHARS,
+  VoiceCaptureError,
+  blobToBase64,
+  canRecordAudio,
+  createVoiceRecorder,
+  isAudioBase64WithinLimit,
+  isBackendAcceptedAudioMimeType,
+  type VoiceRecorder,
+} from "@/lib/voice"
 
 type CaseValues = z.infer<typeof createCaseSchema>
 
@@ -37,6 +47,101 @@ const SAMPLE_FIXTURES = [
 const CASE_CATEGORIES = ["shelter", "protection", "food", "wash", "health", "other"] as const
 const CASE_URGENCIES = ["low", "medium", "high", "critical"] as const
 
+type VoiceStatus = "idle" | "recording" | "ready" | "analyzing" | "error"
+type IntakeMode = "text" | "voice"
+
+type VoiceAudio = {
+  base64: string
+  mimeType: string
+  sizeBytes: number
+  durationMs?: number
+  name?: string
+  url: string
+}
+
+const ACCEPTED_UPLOAD_EXTENSIONS = [".wav", ".mp3"] as const
+const ACCEPTED_UPLOAD_MIME_TYPES = new Set<string>([
+  "audio/wav",
+  "audio/wave",
+  "audio/x-wav",
+  "audio/mpeg",
+  "audio/mp3",
+])
+
+function normalizeMimeType(mimeType: string): string {
+  return mimeType.split(";", 1)[0]?.trim().toLowerCase()
+}
+
+function mimeTypeFromName(name: string): string | null {
+  const lower = name.toLowerCase()
+  if (lower.endsWith(".wav")) return "audio/wav"
+  if (lower.endsWith(".mp3")) return "audio/mpeg"
+  return null
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000))
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${String(seconds).padStart(2, "0")}`
+}
+
+function recordingErrorMessage(error: unknown): string {
+  if (error instanceof VoiceCaptureError) {
+    switch (error.code) {
+      case "PERMISSION_DENIED":
+        return "Microphone access was denied. Allow microphone permission, or upload a WAV/MP3 file instead."
+      case "UNSUPPORTED":
+        return "Audio recording is not supported in this browser. Upload a WAV/MP3 file instead."
+      case "TOO_LONG":
+        return error.message
+      case "TOO_LARGE":
+        return "Recording is too large to analyze. Record a shorter clip or upload a smaller WAV/MP3 file."
+      case "NO_AUDIO":
+        return "No audio was recorded. Try again, or upload a WAV/MP3 file."
+      case "ALREADY_RECORDING":
+        return "A recording is already in progress."
+      case "NOT_RECORDING":
+        return "No active recording to stop."
+      case "RECORDING_FAILED":
+        return error.message || "Recording failed. You can upload a WAV/MP3 file instead."
+    }
+  }
+  return "Recording failed. You can upload a WAV/MP3 file instead."
+}
+
+function audioAnalyzeErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === "TIMEOUT" || error.status === 408) {
+      return "Audio analysis timed out. Try a shorter clip, or try again."
+    }
+    if (error.code === "NETWORK_ERROR" || error.status === 0) {
+      return "Network error while analyzing audio. Check your connection and try again."
+    }
+    if (error.code === "RATE_LIMITED" || error.status === 429) {
+      return "Too many AI requests. Wait a moment and try again."
+    }
+    if (error.code === "AI_UNAVAILABLE" || error.message === "AUDIO_REQUIRES_AI") {
+      return "Audio analysis needs a configured AI endpoint. Use a Bangla text note or a sample instead."
+    }
+    if (
+      error.code === "AUDIO_FORMAT_UNSUPPORTED" ||
+      error.message === "AUDIO_FORMAT_UNSUPPORTED" ||
+      (error.code === "VALIDATION_ERROR" && /wav|mp3|audio/i.test(error.message))
+    ) {
+      return "Audio format not supported for analysis. Upload a WAV or MP3 file."
+    }
+    return error.message || "Audio analysis failed. You can still fill the form manually."
+  }
+  return "Audio analysis failed. You can still fill the form manually."
+}
+
 export default function NewCasePage() {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -47,6 +152,15 @@ export default function NewCasePage() {
   const [banglaText, setBanglaText] = useState("")
   const [aiResult, setAiResult] = useState<CaseIntakeResponse | null>(null)
   const [aiSource, setAiSource] = useState<string | null>(null)
+  const [lastIntakeMode, setLastIntakeMode] = useState<IntakeMode | null>(null)
+
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle")
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  const [voiceAudio, setVoiceAudio] = useState<VoiceAudio | null>(null)
+  const [recordingSupported, setRecordingSupported] = useState<boolean | null>(null)
+  const recorderRef = useRef<VoiceRecorder | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const audioUrlRef = useRef<string | null>(null)
 
   const form = useForm<CaseValues>({
     resolver: zodResolver(createCaseSchema),
@@ -65,29 +179,71 @@ export default function NewCasePage() {
   const category = useWatch({ control: form.control, name: "category" })
   const urgency = useWatch({ control: form.control, name: "urgency" })
 
+  const clearVoiceAudio = () => {
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current)
+      audioUrlRef.current = null
+    }
+    setVoiceAudio(null)
+  }
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setRecordingSupported(canRecordAudio())
+    })
+    return () => {
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current)
+        audioUrlRef.current = null
+      }
+      recorderRef.current?.cancel()
+      recorderRef.current = null
+    }
+  }, [])
+
+  const clearAppliedAi = () => {
+    setAiSource(null)
+    form.setValue("aiAssisted", false, { shouldValidate: true })
+    form.setValue("aiSource", undefined, { shouldValidate: true })
+    form.setValue("source", "manual", { shouldValidate: true })
+  }
+
   const analyze = useMutation({
     mutationFn: (input: CaseIntakeInput) => aiApi.caseIntake(input),
-    onSuccess: (data) => {
+    onMutate: () => {
+      clearAppliedAi()
+    },
+    onSuccess: (data, variables) => {
       setAiResult(data)
-      setAiSource(null)
+      setLastIntakeMode(variables.audioBase64 ? "voice" : "text")
+      if (variables.audioBase64) {
+        setVoiceStatus("ready")
+        setVoiceError(null)
+      }
+    },
+    onError: (_error, variables) => {
+      if (variables.audioBase64) {
+        setVoiceStatus("error")
+      }
     },
   })
 
   const applyAiResult = () => {
     if (!aiResult) return
-    const category = (CASE_CATEGORIES as readonly string[]).includes(aiResult.category)
+    const nextCategory = (CASE_CATEGORIES as readonly string[]).includes(aiResult.category)
       ? (aiResult.category as CaseValues["category"])
       : "other"
-    const urgency = (CASE_URGENCIES as readonly string[]).includes(aiResult.urgency)
+    const nextUrgency = (CASE_URGENCIES as readonly string[]).includes(aiResult.urgency)
       ? (aiResult.urgency as CaseValues["urgency"])
       : "medium"
     form.setValue("summary", aiResult.englishSummary, { shouldValidate: true })
     form.setValue("description", aiResult.originalText ?? "", { shouldValidate: true })
-    form.setValue("category", category, { shouldValidate: true })
-    form.setValue("urgency", urgency, { shouldValidate: true })
+    form.setValue("category", nextCategory, { shouldValidate: true })
+    form.setValue("urgency", nextUrgency, { shouldValidate: true })
     form.setValue("nextContact", aiResult.nextContact ?? "", { shouldValidate: true })
     form.setValue("aiAssisted", true)
     form.setValue("aiSource", aiResult.provider)
+    form.setValue("source", lastIntakeMode === "voice" ? "voice" : "manual")
     setAiSource(aiResult.provider)
   }
 
@@ -97,6 +253,155 @@ export default function NewCasePage() {
       : analyze.error
         ? "AI intake failed. You can still fill the form manually."
         : null
+
+
+  const handleStartRecording = async () => {
+    setVoiceError(null)
+    if (!canRecordAudio()) {
+      setVoiceStatus("error")
+      setVoiceError("Audio recording is not supported in this browser. Upload a WAV/MP3 file instead.")
+      return
+    }
+    const recorder = createVoiceRecorder()
+    recorderRef.current = recorder
+    try {
+      await recorder.start()
+      clearVoiceAudio()
+      setVoiceStatus("recording")
+    } catch (error) {
+      recorderRef.current = null
+      setVoiceStatus("error")
+      setVoiceError(recordingErrorMessage(error))
+    }
+  }
+
+  const handleStopRecording = async () => {
+    const recorder = recorderRef.current
+    if (!recorder) return
+    try {
+      const result = await recorder.stop()
+      recorderRef.current = null
+
+      const normalizedMime = normalizeMimeType(result.mimeType)
+      if (!isBackendAcceptedAudioMimeType(result.mimeType)) {
+        clearVoiceAudio()
+        setVoiceStatus("error")
+        setVoiceError(
+          `This browser recorded ${normalizedMime || "an unsupported format"}, but audio analysis accepts WAV or MP3 only. Upload a WAV/MP3 file, or record in a browser that can produce WAV/MP3 audio.`,
+        )
+        return
+      }
+
+      if (!isAudioBase64WithinLimit(result.base64, MAX_AUDIO_BASE64_CHARS)) {
+        clearVoiceAudio()
+        setVoiceStatus("error")
+        setVoiceError("Recording is too large to analyze. Record a shorter clip or upload a smaller WAV/MP3 file.")
+        return
+      }
+
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current)
+      }
+      const url = URL.createObjectURL(result.blob)
+      audioUrlRef.current = url
+      setVoiceAudio({
+        base64: result.base64,
+        mimeType: normalizedMime || result.mimeType,
+        sizeBytes: result.sizeBytes,
+        durationMs: result.durationMs,
+        url,
+      })
+      setVoiceStatus("ready")
+      setVoiceError(null)
+    } catch (error) {
+      recorderRef.current = null
+      clearVoiceAudio()
+      setVoiceStatus("error")
+      setVoiceError(recordingErrorMessage(error))
+    }
+  }
+
+  const handleRemoveAudio = () => {
+    if (recorderRef.current?.getState() === "recording") {
+      recorderRef.current.cancel()
+      recorderRef.current = null
+    }
+    clearVoiceAudio()
+    analyze.reset()
+    setVoiceStatus("idle")
+    setVoiceError(null)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }
+
+  const handleUploadAudio = async (file: File | null) => {
+    if (!file) return
+    setVoiceError(null)
+
+    const extensionMime = mimeTypeFromName(file.name)
+    const normalizedFileMime = normalizeMimeType(file.type)
+    const mimeType = ACCEPTED_UPLOAD_MIME_TYPES.has(normalizedFileMime)
+      ? normalizedFileMime
+      : extensionMime
+
+    const hasAcceptedExtension = ACCEPTED_UPLOAD_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext))
+    if (!mimeType || (!ACCEPTED_UPLOAD_MIME_TYPES.has(normalizedFileMime) && !hasAcceptedExtension)) {
+      clearVoiceAudio()
+      setVoiceStatus("error")
+      setVoiceError("Unsupported audio format. Upload a WAV or MP3 file.")
+      if (fileInputRef.current) fileInputRef.current.value = ""
+      return
+    }
+
+    if (!isBackendAcceptedAudioMimeType(mimeType)) {
+      clearVoiceAudio()
+      setVoiceStatus("error")
+      setVoiceError("Unsupported audio format. Upload a WAV or MP3 file.")
+      if (fileInputRef.current) fileInputRef.current.value = ""
+      return
+    }
+
+    try {
+      const base64 = await blobToBase64(file)
+      if (!isAudioBase64WithinLimit(base64, MAX_AUDIO_BASE64_CHARS)) {
+        clearVoiceAudio()
+        setVoiceStatus("error")
+        setVoiceError("Audio file is too large to analyze. Use a shorter WAV/MP3 file.")
+        if (fileInputRef.current) fileInputRef.current.value = ""
+        return
+      }
+
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current)
+      }
+      const url = URL.createObjectURL(file)
+      audioUrlRef.current = url
+      setVoiceAudio({
+        base64,
+        mimeType,
+        sizeBytes: file.size,
+        name: file.name,
+        url,
+      })
+      setVoiceStatus("ready")
+      setVoiceError(null)
+    } catch {
+      clearVoiceAudio()
+      setVoiceStatus("error")
+      setVoiceError("Could not read the selected audio file. Try another WAV/MP3 file.")
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = ""
+    }
+  }
+
+  const handleAnalyzeAudio = () => {
+    if (!voiceAudio) return
+    setVoiceError(null)
+    setVoiceStatus("analyzing")
+    setLastIntakeMode("voice")
+    analyze.mutate({ audioBase64: voiceAudio.base64, audioMimeType: voiceAudio.mimeType })
+  }
+
+  const voiceAnalyzeError = analyze.error && analyze.variables?.audioBase64 ? audioAnalyzeErrorMessage(analyze.error) : null
 
   const create = useMutation({
     mutationFn: async (values: CaseValues) => {
@@ -157,7 +462,7 @@ export default function NewCasePage() {
             AI intake
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="banglaText">Bangla note</Label>
             <Textarea
@@ -180,7 +485,10 @@ export default function NewCasePage() {
                 variant="outline"
                 size="sm"
                 disabled={analyze.isPending}
-                onClick={() => analyze.mutate({ sampleId: sample.id })}
+                onClick={() => {
+                  setLastIntakeMode("text")
+                  analyze.mutate({ sampleId: sample.id })
+                }}
               >
                 {sample.label}
               </Button>
@@ -192,16 +500,138 @@ export default function NewCasePage() {
               type="button"
               size="sm"
               disabled={analyze.isPending || banglaText.trim().length === 0}
-              onClick={() => analyze.mutate({ banglaText: banglaText.trim() })}
+              onClick={() => {
+                setLastIntakeMode("text")
+                analyze.mutate({ banglaText: banglaText.trim() })
+              }}
             >
-              {analyze.isPending ? "Analyzing…" : "Analyze"}
+              {analyze.isPending && lastIntakeMode !== "voice" ? "Analyzing…" : "Analyze"}
             </Button>
             {aiSource ? (
               <span className="text-xs text-muted-foreground">Applied — saved as AI-assisted ({aiSource})</span>
             ) : null}
           </div>
 
-          {analyzeError ? (
+          <div className="border-t pt-4 space-y-3">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Voice note</p>
+              <p className="text-xs text-muted-foreground">
+                Record or upload a voice note for AI intake. Supported formats: WAV, MP3. Audio is used for analysis only and is not saved.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {voiceStatus === "recording" ? (
+                <Button type="button" variant="destructive" size="sm" onClick={() => void handleStopRecording()}>
+                  <Stop data-icon="inline-start" aria-hidden />
+                  Stop recording
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleStartRecording()}
+                  disabled={analyze.isPending || voiceStatus === "analyzing"}
+                >
+                  <Microphone data-icon="inline-start" aria-hidden />
+                  {voiceAudio ? "Record again" : "Record"}
+                </Button>
+              )}
+
+              <label className="inline-flex">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".wav,.mp3,audio/wav,audio/mpeg,audio/mp3"
+                  className="sr-only"
+                  onChange={(event) => void handleUploadAudio(event.target.files?.[0] ?? null)}
+                  disabled={analyze.isPending || voiceStatus === "recording" || voiceStatus === "analyzing"}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  render={<span />}
+                  disabled={analyze.isPending || voiceStatus === "recording" || voiceStatus === "analyzing"}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Upload audio
+                </Button>
+              </label>
+
+              {voiceAudio ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleRemoveAudio}
+                  disabled={voiceStatus === "analyzing"}
+                >
+                  <Trash data-icon="inline-start" aria-hidden />
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              Status:{" "}
+              <span className="font-medium text-foreground">
+                {voiceStatus === "idle" && "Idle"}
+                {voiceStatus === "recording" && "Recording…"}
+                {voiceStatus === "ready" && "Ready to analyze"}
+                {voiceStatus === "analyzing" && "Analyzing audio…"}
+                {voiceStatus === "error" && "Error"}
+              </span>
+              {recordingSupported === false && voiceStatus === "idle"
+                ? " (microphone recording unavailable in this browser; upload a WAV/MP3 file)"
+                : null}
+            </p>
+
+            {voiceAudio ? (
+              <div className="rounded-md border bg-muted/30 p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <span>{voiceAudio.name ?? "Voice recording"}</span>
+                  <span>{voiceAudio.mimeType}</span>
+                  <span>{formatBytes(voiceAudio.sizeBytes)}</span>
+                  {typeof voiceAudio.durationMs === "number" ? <span>{formatDuration(voiceAudio.durationMs)}</span> : null}
+                </div>
+                <audio controls preload="metadata" src={voiceAudio.url} className="w-full">
+                  Your browser does not support audio playback.
+                </audio>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleAnalyzeAudio}
+                disabled={!voiceAudio || analyze.isPending || voiceStatus === "recording"}
+              >
+                {analyze.isPending && lastIntakeMode === "voice" ? "Analyzing audio…" : "Analyze audio"}
+              </Button>
+              {voiceAudio ? (
+                <span className="text-xs text-muted-foreground">
+                  Analyze sends this audio for intake. It is not saved with the case.
+                </span>
+              ) : null}
+            </div>
+
+            {voiceError ? (
+              <Alert variant="destructive">
+                <AlertDescription>{voiceError}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            {voiceAnalyzeError ? (
+              <Alert variant="destructive">
+                <AlertDescription>{voiceAnalyzeError}</AlertDescription>
+              </Alert>
+            ) : null}
+          </div>
+
+          {analyzeError && !voiceAnalyzeError ? (
             <Alert variant="destructive">
               <AlertDescription>{analyzeError}</AlertDescription>
             </Alert>
