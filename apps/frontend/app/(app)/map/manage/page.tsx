@@ -63,6 +63,9 @@ export default function ManageMapPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<PointForm>(EMPTY_FORM)
   const [formError, setFormError] = useState<string | null>(null)
+  const [formSuccess, setFormSuccess] = useState<string | null>(null)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [toggleErrorById, setToggleErrorById] = useState<Record<string, string>>({})
 
   const query = useQuery({
     queryKey: ["service-points", "manage"],
@@ -101,19 +104,43 @@ export default function ManageMapPage() {
       return servicePointsApi.create(payload)
     },
     onSuccess: () => {
+      const wasEditing = Boolean(editingId)
       setEditingId(null)
       setForm(EMPTY_FORM)
       setFormError(null)
+      setFormSuccess(wasEditing ? "Service point updated." : "Service point added.")
       invalidate()
     },
     onError: (error) => {
+      setFormSuccess(null)
       setFormError(error instanceof Error ? error.message : "Could not save service point")
     },
   })
 
   const toggleMutation = useMutation({
     mutationFn: (point: ServicePointRecord) => servicePointsApi.update(point.id, { isActive: !point.isActive }),
-    onSuccess: invalidate,
+    onMutate: (point) => {
+      setTogglingId(point.id)
+      setFormSuccess(null)
+      setToggleErrorById((prev) => {
+        const next = { ...prev }
+        delete next[point.id]
+        return next
+      })
+    },
+    onSuccess: (_data, point) => {
+      setFormSuccess(point.isActive ? "Service point deactivated." : "Service point reactivated.")
+      invalidate()
+    },
+    onError: (error, point) => {
+      setToggleErrorById((prev) => ({
+        ...prev,
+        [point.id]: error instanceof Error ? error.message : "Could not update service point",
+      }))
+    },
+    onSettled: () => {
+      setTogglingId(null)
+    },
   })
 
   if (!isLead) {
@@ -246,8 +273,13 @@ export default function ManageMapPage() {
                 {formError}
               </p>
             ) : null}
+            {formSuccess ? (
+              <p className="text-sm text-green-700 sm:col-span-2" role="status" aria-live="polite">
+                {formSuccess}
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2 sm:col-span-2">
-              <Button type="submit" disabled={saveMutation.isPending}>
+              <Button type="submit" disabled={saveMutation.isPending} onClick={() => setFormSuccess(null)}>
                 {editingId ? <FloppyDisk data-icon="inline-start" aria-hidden /> : <Plus data-icon="inline-start" aria-hidden />}
                 {saveMutation.isPending ? "Saving…" : editingId ? "Save changes" : "Add point"}
               </Button>
@@ -259,6 +291,7 @@ export default function ManageMapPage() {
                     setEditingId(null)
                     setForm(EMPTY_FORM)
                     setFormError(null)
+                    setFormSuccess(null)
                   }}
                 >
                   <X data-icon="inline-start" aria-hidden />
@@ -302,6 +335,7 @@ export default function ManageMapPage() {
                       setEditingId(point.id)
                       setForm(toForm(point))
                       setFormError(null)
+                      setFormSuccess(null)
                     }}
                   >
                     <PencilSimple data-icon="inline-start" aria-hidden />
@@ -310,12 +344,29 @@ export default function ManageMapPage() {
                   <Button
                     size="sm"
                     variant={point.isActive ? "destructive" : "secondary"}
-                    disabled={toggleMutation.isPending}
-                    onClick={() => toggleMutation.mutate(point)}
+                    disabled={togglingId === point.id}
+                    onClick={() => {
+                      if (point.isActive) {
+                        const ok = window.confirm(`Deactivate "${point.name}"? It will be hidden from the public map.`)
+                        if (!ok) return
+                      }
+                      toggleMutation.mutate(point)
+                    }}
                   >
-                    {point.isActive ? "Deactivate" : "Reactivate"}
+                    {togglingId === point.id
+                      ? point.isActive
+                        ? "Deactivating…"
+                        : "Reactivating…"
+                      : point.isActive
+                        ? "Deactivate"
+                        : "Reactivate"}
                   </Button>
                 </div>
+                {toggleErrorById[point.id] ? (
+                  <p className="text-sm text-destructive" role="alert">
+                    {toggleErrorById[point.id]}
+                  </p>
+                ) : null}
               </CardContent>
             </Card>
           ))}
