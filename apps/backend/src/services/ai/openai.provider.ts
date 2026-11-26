@@ -24,7 +24,7 @@ export function hasRemoteConfig(): boolean {
   return remoteConfig().enabled;
 }
 
-type AudioPart = { type: "input_audio"; input_audio: { data: string; format: "wav" | "mp3" } };
+type AudioPart = { type: "input_audio"; input_audio: { data: string; format: "wav" | "mp3" | "webm" | "ogg" | "mp4" | "m4a" } };
 type TextPart = { type: "text"; text: string };
 
 async function chat(content: string | Array<TextPart | AudioPart>): Promise<string> {
@@ -79,10 +79,13 @@ function asUrgency(value: unknown): TriageResult["urgency"] {
   return (URGENCIES as readonly string[]).includes(normalized) ? (normalized as TriageResult["urgency"]) : "medium";
 }
 
-function audioFormat(mimeType: string): "wav" | "mp3" | null {
+export function audioFormat(mimeType: string): "wav" | "mp3" | "webm" | "ogg" | "mp4" | "m4a" | null {
   const normalized = mimeType.toLowerCase();
   if (normalized.includes("wav")) return "wav";
   if (normalized.includes("mpeg") || normalized.includes("mp3")) return "mp3";
+  if (normalized.includes("webm")) return "webm";
+  if (normalized.includes("ogg")) return "ogg";
+  if (normalized.includes("mp4") || normalized.includes("m4a")) return "mp4";
   return null;
 }
 

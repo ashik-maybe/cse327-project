@@ -60,13 +60,19 @@ type VoiceAudio = {
   url: string
 }
 
-const ACCEPTED_UPLOAD_EXTENSIONS = [".wav", ".mp3"] as const
+const ACCEPTED_UPLOAD_EXTENSIONS = [".wav", ".mp3", ".webm", ".ogg", ".m4a", ".mp4"] as const
 const ACCEPTED_UPLOAD_MIME_TYPES = new Set<string>([
   "audio/wav",
   "audio/wave",
   "audio/x-wav",
   "audio/mpeg",
   "audio/mp3",
+  "audio/webm",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/m4a",
+  "audio/x-m4a",
+  "video/mp4",
 ])
 
 function normalizeMimeType(mimeType: string): string {
@@ -77,6 +83,10 @@ function mimeTypeFromName(name: string): string | null {
   const lower = name.toLowerCase()
   if (lower.endsWith(".wav")) return "audio/wav"
   if (lower.endsWith(".mp3")) return "audio/mpeg"
+  if (lower.endsWith(".webm")) return "audio/webm"
+  if (lower.endsWith(".ogg")) return "audio/ogg"
+  if (lower.endsWith(".m4a")) return "audio/m4a"
+  if (lower.endsWith(".mp4")) return "audio/mp4"
   return null
 }
 
@@ -99,7 +109,7 @@ function recordingErrorMessage(error: unknown): string {
       case "PERMISSION_DENIED":
         return "Microphone access was denied. Allow microphone permission, or upload a WAV/MP3 file instead."
       case "UNSUPPORTED":
-        return "Audio recording is not supported in this browser. Upload a WAV/MP3 file instead."
+        return "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
       case "TOO_LONG":
         return error.message
       case "TOO_LARGE":
@@ -136,7 +146,7 @@ function audioAnalyzeErrorMessage(error: unknown): string {
       error.message === "AUDIO_FORMAT_UNSUPPORTED" ||
       (error.code === "VALIDATION_ERROR" && /wav|mp3|audio/i.test(error.message))
     ) {
-      return "Audio format not supported for analysis. Upload a WAV or MP3 file."
+      return "Audio format not supported for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A)."
     }
     return error.message || "Audio analysis failed. You can still fill the form manually."
   }
@@ -197,16 +207,16 @@ export default function NewCasePage() {
         const insecure = typeof window !== "undefined" && window.isSecureContext === false
         setRecordingUnavailableReason(
           insecure
-            ? "Microphone recording requires a secure connection (HTTPS). Upload a WAV/MP3 file instead."
+            ? "Microphone recording requires a secure connection (HTTPS). Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
             : typeof navigator !== "undefined" && !navigator.mediaDevices
-              ? "Microphone access is not available in this browser. Upload a WAV/MP3 file instead."
-              : "Audio recording is not supported in this browser. Upload a WAV/MP3 file instead.",
+              ? "Microphone access is not available in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
+              : "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead.",
         )
         return
       }
       if (!pickBackendCompatibleRecordingMimeType()) {
         setRecordingUnavailableReason(
-          "This browser cannot record WAV or MP3 audio, and audio analysis accepts WAV/MP3 only. Upload a WAV/MP3 file instead.",
+          "This browser cannot record a supported audio format for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) instead.",
         )
         return
       }
@@ -290,8 +300,8 @@ export default function NewCasePage() {
     if (!canRecordAudio()) {
       const reason =
         typeof window !== "undefined" && window.isSecureContext === false
-          ? "Microphone recording requires a secure connection (HTTPS). Upload a WAV/MP3 file instead."
-          : "Audio recording is not supported in this browser. Upload a WAV/MP3 file instead."
+          ? "Microphone recording requires a secure connection (HTTPS). Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
+          : "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
       setRecordingUnavailableReason(reason)
       setVoiceStatus("error")
       setVoiceError(reason)
@@ -299,7 +309,7 @@ export default function NewCasePage() {
     }
     if (!pickBackendCompatibleRecordingMimeType()) {
       const reason =
-        "This browser cannot record WAV or MP3 audio, and audio analysis accepts WAV/MP3 only. Upload a WAV/MP3 file instead."
+        "This browser cannot record a supported audio format for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) instead."
       setRecordingUnavailableReason(reason)
       setVoiceStatus("error")
       setVoiceError(reason)
@@ -323,7 +333,7 @@ export default function NewCasePage() {
           clearVoiceAudio()
           setVoiceStatus("error")
           setVoiceError(
-            `This browser recorded ${normalizedMime || "an unsupported format"}, but audio analysis accepts WAV or MP3 only. Upload a WAV/MP3 file, or record in a browser that can produce WAV/MP3 audio.`,
+            `This browser recorded ${normalizedMime || "an unsupported format"}, but audio analysis does not support that format. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A).`,
           )
           return
         }
@@ -407,7 +417,7 @@ export default function NewCasePage() {
     if (!mimeType || (!ACCEPTED_UPLOAD_MIME_TYPES.has(normalizedFileMime) && !hasAcceptedExtension)) {
       clearVoiceAudio()
       setVoiceStatus("error")
-      setVoiceError("Unsupported audio format. Upload a WAV or MP3 file.")
+      setVoiceError("Unsupported audio format. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A).")
       if (fileInputRef.current) fileInputRef.current.value = ""
       return
     }
@@ -415,7 +425,7 @@ export default function NewCasePage() {
     if (!isBackendAcceptedAudioMimeType(mimeType)) {
       clearVoiceAudio()
       setVoiceStatus("error")
-      setVoiceError("Unsupported audio format. Upload a WAV or MP3 file.")
+      setVoiceError("Unsupported audio format. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A).")
       if (fileInputRef.current) fileInputRef.current.value = ""
       return
     }
@@ -425,7 +435,7 @@ export default function NewCasePage() {
       if (!isAudioBase64WithinLimit(base64, MAX_AUDIO_BASE64_CHARS)) {
         clearVoiceAudio()
         setVoiceStatus("error")
-        setVoiceError("Audio file is too large to analyze. Use a shorter WAV/MP3 file.")
+        setVoiceError("Audio file is too large to analyze. Use a shorter supported audio file.")
         if (fileInputRef.current) fileInputRef.current.value = ""
         return
       }
@@ -447,7 +457,7 @@ export default function NewCasePage() {
     } catch {
       clearVoiceAudio()
       setVoiceStatus("error")
-      setVoiceError("Could not read the selected audio file. Try another WAV/MP3 file.")
+      setVoiceError("Could not read the selected audio file. Try another supported audio file.")
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = ""
     }
@@ -607,9 +617,9 @@ export default function NewCasePage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".wav,.mp3,audio/wav,audio/mpeg,audio/mp3"
+                accept=".wav,.mp3,.webm,.ogg,.m4a,.mp4,audio/wav,audio/mpeg,audio/mp3,audio/webm,audio/ogg,audio/mp4,audio/m4a,audio/x-m4a,video/mp4"
                 className="sr-only"
-                aria-label="Upload WAV or MP3 audio"
+                aria-label="Upload audio file"
                 onChange={(event) => void handleUploadAudio(event.target.files?.[0] ?? null)}
                 disabled={analyze.isPending || voiceStatus === "recording" || voiceStatus === "analyzing"}
               />

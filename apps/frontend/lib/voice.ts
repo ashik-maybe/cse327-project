@@ -2,12 +2,11 @@
  * Browser voice-capture helpers for case intake audio.
  *
  * Notes:
- * - Backend currently accepts only wav/mp3 audio for AI intake
- *   (apps/backend/src/services/ai/openai.provider.ts audioFormat()).
+ * - Backend accepts common browser audio formats for AI intake
+ *   (wav/mp3/webm/ogg/mp4/m4a; see apps/backend/src/services/ai/openai.provider.ts).
  * - Shared schema limit: audioBase64 max 700_000 chars
  *   (packages/shared/src/schemas/ai.ts).
- * - Many browsers record webm/ogg, not wav/mp3. The UI should check
- *   `isBackendAcceptedAudioMimeType` before uploading.
+ * - UI should still check `isBackendAcceptedAudioMimeType` before uploading.
  */
 
 export const MAX_AUDIO_BASE64_CHARS = 700_000;
@@ -20,6 +19,12 @@ export const BACKEND_ACCEPTED_AUDIO_MIME_TYPES = [
   "audio/x-wav",
   "audio/mpeg",
   "audio/mp3",
+  "audio/webm",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/m4a",
+  "audio/x-m4a",
+  "video/mp4",
 ] as const;
 
 export type BackendAcceptedAudioMimeType =

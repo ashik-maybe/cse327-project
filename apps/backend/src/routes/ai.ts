@@ -33,7 +33,7 @@ export const aiRoute = new Elysia({ prefix: "/api/ai" }).use(authContext)
       }
       if (message === "AUDIO_FORMAT_UNSUPPORTED") {
         set.status = 400;
-        return { error: { message: "Audio intake supports wav or mp3; use banglaText or sampleId", code: "VALIDATION_ERROR" } };
+        return { error: { message: "Audio intake supports wav, mp3, webm, ogg, mp4, or m4a audio; use banglaText or sampleId", code: "VALIDATION_ERROR" } };
       }
       throw error;
     }

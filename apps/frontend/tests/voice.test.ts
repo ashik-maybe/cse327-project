@@ -39,6 +39,8 @@ describe("voice constants", () => {
     expect(BACKEND_ACCEPTED_AUDIO_MIME_TYPES).toContain("audio/wav");
     expect(BACKEND_ACCEPTED_AUDIO_MIME_TYPES).toContain("audio/mpeg");
     expect(BACKEND_ACCEPTED_AUDIO_MIME_TYPES).toContain("audio/mp3");
+    expect(BACKEND_ACCEPTED_AUDIO_MIME_TYPES).toContain("audio/webm");
+    expect(BACKEND_ACCEPTED_AUDIO_MIME_TYPES).toContain("audio/ogg");
   });
 
   test("preferred recording types include backend-accepted and common browser formats", () => {
@@ -57,11 +59,16 @@ describe("isBackendAcceptedAudioMimeType", () => {
     expect(isBackendAcceptedAudioMimeType("audio/wav;codecs=1")).toBe(true);
   });
 
-  test("rejects browser-only formats the backend does not accept", () => {
-    expect(isBackendAcceptedAudioMimeType("audio/webm")).toBe(false);
-    expect(isBackendAcceptedAudioMimeType("audio/webm;codecs=opus")).toBe(false);
-    expect(isBackendAcceptedAudioMimeType("audio/ogg")).toBe(false);
-    expect(isBackendAcceptedAudioMimeType("audio/mp4")).toBe(false);
+  test("accepts common browser-recorded formats now supported by backend", () => {
+    expect(isBackendAcceptedAudioMimeType("audio/webm")).toBe(true);
+    expect(isBackendAcceptedAudioMimeType("audio/webm;codecs=opus")).toBe(true);
+    expect(isBackendAcceptedAudioMimeType("audio/ogg")).toBe(true);
+    expect(isBackendAcceptedAudioMimeType("audio/mp4")).toBe(true);
+    expect(isBackendAcceptedAudioMimeType("video/mp4")).toBe(true);
+  });
+
+  test("rejects unsupported/empty formats", () => {
+    expect(isBackendAcceptedAudioMimeType("audio/flac")).toBe(false);
     expect(isBackendAcceptedAudioMimeType("")).toBe(false);
   });
 });
@@ -112,11 +119,11 @@ describe("pickSupportedRecordingMimeType", () => {
 });
 
 describe("pickBackendCompatibleRecordingMimeType", () => {
-  test("returns null when only browser-only formats are supported", () => {
+  test("returns a common browser-recorded format when backend accepts it", () => {
     setGlobal("MediaRecorder", {
       isTypeSupported: (mime: string) => mime.startsWith("audio/webm") || mime === "audio/ogg",
     });
-    expect(pickBackendCompatibleRecordingMimeType()).toBeNull();
+    expect(pickBackendCompatibleRecordingMimeType()).toBe("audio/webm;codecs=opus");
   });
 
   test("returns a supported backend-accepted format when available", () => {
