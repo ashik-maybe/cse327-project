@@ -1,24 +1,61 @@
 "use client"
 
 import L from "leaflet"
-import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet"
+import { useEffect, useRef, type MutableRefObject } from "react"
+import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet"
 import "leaflet/dist/leaflet.css"
 import type { ServicePointRecord } from "@/lib/api"
 import { categoryColor, categoryLabel, directionsUrl } from "./categories"
 
 const CAMP_CENTER: [number, number] = [21.1952, 92.1523]
 
-function markerIcon(color: string) {
+function markerIcon(color: string, selected = false) {
+  const size = selected ? 24 : 18
+  const border = selected ? "3px solid #111827" : "2px solid #fff"
+
   return L.divIcon({
     className: "",
-    html: `<span style="display:block;width:18px;height:18px;border-radius:9999px;background:${color};border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,0.3)"></span>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
-    popupAnchor: [0, -10],
+    html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:9999px;background:${color};border:${border};box-shadow:0 0 0 2px rgba(0,0,0,0.25);box-sizing:border-box"></span>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -(size / 2 + 2)],
   })
 }
 
-export default function ServiceMap({ points }: { points: ServicePointRecord[] }) {
+function SelectionController({
+  points,
+  selectedPointId,
+  markerRefs,
+}: {
+  points: ServicePointRecord[]
+  selectedPointId: string | null
+  markerRefs: MutableRefObject<Record<string, L.Marker | null>>
+}) {
+  const map = useMap()
+
+  useEffect(() => {
+    if (!selectedPointId) return
+    const point = points.find((entry) => entry.id === selectedPointId)
+    if (!point) return
+
+    map.flyTo([point.latitude, point.longitude], Math.max(map.getZoom(), 15), { duration: 0.6 })
+    const marker = markerRefs.current[selectedPointId]
+    // Open after movement starts so the popup is anchored to the destination.
+    marker?.openPopup()
+  }, [map, markerRefs, points, selectedPointId])
+
+  return null
+}
+
+type ServiceMapProps = {
+  points: ServicePointRecord[]
+  selectedPointId: string | null
+  onSelect: (id: string) => void
+}
+
+export default function ServiceMap({ points, selectedPointId, onSelect }: ServiceMapProps) {
+  const markerRefs = useRef<Record<string, L.Marker | null>>({})
+
   return (
     <MapContainer
       center={CAMP_CENTER}
@@ -30,11 +67,18 @@ export default function ServiceMap({ points }: { points: ServicePointRecord[] })
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <SelectionController points={points} selectedPointId={selectedPointId} markerRefs={markerRefs} />
       {points.map((point) => (
         <Marker
           key={point.id}
           position={[point.latitude, point.longitude]}
-          icon={markerIcon(categoryColor(point.category))}
+          icon={markerIcon(categoryColor(point.category), selectedPointId === point.id)}
+          ref={(instance) => {
+            markerRefs.current[point.id] = instance
+          }}
+          eventHandlers={{
+            click: () => onSelect(point.id),
+          }}
         >
           <Popup>
             <div className="space-y-1">
