@@ -13,7 +13,8 @@
     "db:generate": "cd apps/backend && bun run db:generate",
     "db:migrate": "cd apps/backend && bun run db:migrate",
     "db:seed": "cd apps/backend && bun run db:seed",
-    "verify": "cd packages/shared && bun run typecheck && cd ../../apps/backend && bun run typecheck && bun test && cd ../frontend && bun run typecheck && bun run lint"
+    "verify": "cd packages/shared && bun run typecheck && cd ../../apps/backend && bun run typecheck && bun test && cd ../frontend && bun run typecheck && bun run lint",
+    "smoke": "bash scripts/smoke.sh"
   },
   "dependencies": {
     "@campbridge/shared": "workspace:*"
