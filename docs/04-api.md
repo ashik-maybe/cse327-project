@@ -1,6 +1,6 @@
 # API Endpoints
 
-Base: `/api`. Auth: signed cookie session (7-day expiry). Error format: `{ error: { message, code } }`.
+Base: `/api`. Auth: signed cookie session (7-day expiry, server-revokable). Unsafe methods reject cross-site `Origin`; CORS allows `CORS_ORIGIN` with credentials; auth and AI routes use shared Postgres rate limits. Error format: `{ error: { message, code } }`.
 
 List shapes differ by endpoint: cases and safety return `{ items, total, page, limit }`; notes, service points and volunteers return a bare array.
 

@@ -28,7 +28,7 @@ The compose defaults are for local development only. Set `SESSION_SECRET`
 (and `DATABASE_URL` if needed) in the environment before `up` for anything
 beyond a local demo.
 
-The `db` port is published on `127.0.0.1` only. Change `POSTGRES_PASSWORD` and `DATABASE_URL` together when overriding credentials.
+The `db` port is published on `127.0.0.1` only. Change `POSTGRES_PASSWORD` and `DATABASE_URL` together when overriding credentials. In `production`, startup fails fast unless `SESSION_SECRET` is a non-default value of at least 32 characters. Demo users are only seeded when `SEED_DEMO=1`; the demo login shortcuts require `NEXT_PUBLIC_DEMO_LOGIN=true` at build time. CI runs `bun run verify`, the frontend build and integration tests; `bun run smoke` checks the API against a throwaway database.
 
 Local, non-container development is described in the root
 [`README.md`](../README.md).

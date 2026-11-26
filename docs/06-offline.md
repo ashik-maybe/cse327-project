@@ -4,7 +4,7 @@ Frontend: detect navigator.onLine. Queue case create/update mutations in Dexie (
 
 Backend: POST /api/cases accepts clientId. If (created_by, client_id) exists → return existing, created:false. POST /api/safety dedupes the same way.
 
-Replay: only with a live session and single-flight across tabs (`navigator.locks`). Remove synced items. Network/5xx/429 pause the queue; 401 pauses until login; permanent 4xx moves the item to a failed list surfaced in the app shell.
+Replay: only with a live session and single-flight across tabs (`navigator.locks`). Remove synced items. Network/5xx/429 pause the queue; 401 pauses until login; permanent 4xx moves the item to a failed list surfaced in the app shell, where it can be retried or dismissed.
 
 Offline start: the service worker precaches `/offline` and serves it for failed navigations.
 

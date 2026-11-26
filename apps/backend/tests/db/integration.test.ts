@@ -39,9 +39,9 @@ describe("database migrations and constraints", () => {
       createdBy,
       clientId: "db-unique-client",
       summary: "Case",
-      category: "other",
-      urgency: "low",
-      status: "new",
+      category: "other" as const,
+      urgency: "low" as const,
+      status: "new" as const,
     };
     await testDb.insert(cases).values(values);
     let rejected = false;
