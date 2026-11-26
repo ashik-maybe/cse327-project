@@ -56,6 +56,15 @@ export type VoiceRecorderOptions = {
   maxDurationMs?: number;
   /** Ordered mime preferences passed to MediaRecorder support detection. */
   preferredMimeTypes?: readonly string[];
+  /**
+   * Called once when a recording completes (manual stop or auto-stop) or fails
+   * after starting. Not called when `cancel()` is used.
+   */
+  onFinished?: (
+    outcome:
+      | { ok: true; result: VoiceCaptureResult }
+      | { ok: false; error: unknown },
+  ) => void;
 };
 
 export type VoiceRecorderState = "idle" | "recording" | "stopping";
@@ -208,6 +217,7 @@ export function createVoiceRecorder(
   const maxDurationMs = options.maxDurationMs ?? DEFAULT_MAX_RECORDING_MS;
   const preferredMimeTypes =
     options.preferredMimeTypes ?? PREFERRED_RECORDING_MIME_TYPES;
+  const onFinished = options.onFinished;
 
   let state: VoiceRecorderState = "idle";
   let mediaRecorder: MediaRecorder | null = null;
@@ -220,6 +230,7 @@ export function createVoiceRecorder(
   let completionReject: ((reason: unknown) => void) | null = null;
   let completionPromise: Promise<VoiceCaptureResult> | null = null;
   let terminalError: unknown = null;
+  let suppressOnFinished = false;
 
   const clearStopTimeout = () => {
     if (stopTimeout !== null) {
@@ -249,15 +260,21 @@ export function createVoiceRecorder(
 
   const settleSuccess = (result: VoiceCaptureResult) => {
     const resolve = completionResolve;
+    const notify = !suppressOnFinished;
+    suppressOnFinished = false;
     cleanup();
     resolve?.(result);
+    if (notify) onFinished?.({ ok: true, result });
   };
 
   const settleError = (err: unknown) => {
     terminalError = err;
     const reject = completionReject;
+    const notify = !suppressOnFinished;
+    suppressOnFinished = false;
     cleanup();
     reject?.(err);
+    if (notify) onFinished?.({ ok: false, error: err });
   };
 
   return {
@@ -322,6 +339,8 @@ export function createVoiceRecorder(
         completionResolve = resolve;
         completionReject = reject;
       });
+      // Auto-stop/cancel may settle without an external awaiter; prevent unhandled rejections.
+      void completionPromise.catch(() => undefined);
       state = "recording";
 
       mediaRecorder.ondataavailable = (event: BlobEvent) => {
@@ -438,6 +457,7 @@ export function createVoiceRecorder(
 
     cancel(): void {
       if (state === "idle") return;
+      suppressOnFinished = true;
       const recorder = mediaRecorder;
       // Prevent onstop from resolving as a successful capture.
       if (recorder) {

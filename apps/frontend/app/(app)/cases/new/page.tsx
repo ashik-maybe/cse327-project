@@ -33,6 +33,7 @@ import {
   createVoiceRecorder,
   isAudioBase64WithinLimit,
   isBackendAcceptedAudioMimeType,
+  pickBackendCompatibleRecordingMimeType,
   type VoiceRecorder,
 } from "@/lib/voice"
 
@@ -158,6 +159,7 @@ export default function NewCasePage() {
   const [voiceError, setVoiceError] = useState<string | null>(null)
   const [voiceAudio, setVoiceAudio] = useState<VoiceAudio | null>(null)
   const [recordingSupported, setRecordingSupported] = useState<boolean | null>(null)
+  const [recordingUnavailableReason, setRecordingUnavailableReason] = useState<string | null>(null)
   const recorderRef = useRef<VoiceRecorder | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const audioUrlRef = useRef<string | null>(null)
@@ -189,7 +191,26 @@ export default function NewCasePage() {
 
   useEffect(() => {
     queueMicrotask(() => {
-      setRecordingSupported(canRecordAudio())
+      const supported = canRecordAudio()
+      setRecordingSupported(supported)
+      if (!supported) {
+        const insecure = typeof window !== "undefined" && window.isSecureContext === false
+        setRecordingUnavailableReason(
+          insecure
+            ? "Microphone recording requires a secure connection (HTTPS). Upload a WAV/MP3 file instead."
+            : typeof navigator !== "undefined" && !navigator.mediaDevices
+              ? "Microphone access is not available in this browser. Upload a WAV/MP3 file instead."
+              : "Audio recording is not supported in this browser. Upload a WAV/MP3 file instead.",
+        )
+        return
+      }
+      if (!pickBackendCompatibleRecordingMimeType()) {
+        setRecordingUnavailableReason(
+          "This browser cannot record WAV or MP3 audio, and audio analysis accepts WAV/MP3 only. Upload a WAV/MP3 file instead.",
+        )
+        return
+      }
+      setRecordingUnavailableReason(null)
     })
     return () => {
       if (audioUrlRef.current) {
@@ -227,6 +248,10 @@ export default function NewCasePage() {
       }
     },
   })
+  const analyzeRef = useRef(analyze)
+  useEffect(() => {
+    analyzeRef.current = analyze
+  }, [analyze])
 
   const applyAiResult = () => {
     if (!aiResult) return
@@ -257,20 +282,88 @@ export default function NewCasePage() {
 
   const handleStartRecording = async () => {
     setVoiceError(null)
-    if (!canRecordAudio()) {
+    if (recordingUnavailableReason) {
       setVoiceStatus("error")
-      setVoiceError("Audio recording is not supported in this browser. Upload a WAV/MP3 file instead.")
+      setVoiceError(recordingUnavailableReason)
       return
     }
-    const recorder = createVoiceRecorder()
+    if (!canRecordAudio()) {
+      const reason =
+        typeof window !== "undefined" && window.isSecureContext === false
+          ? "Microphone recording requires a secure connection (HTTPS). Upload a WAV/MP3 file instead."
+          : "Audio recording is not supported in this browser. Upload a WAV/MP3 file instead."
+      setRecordingUnavailableReason(reason)
+      setVoiceStatus("error")
+      setVoiceError(reason)
+      return
+    }
+    if (!pickBackendCompatibleRecordingMimeType()) {
+      const reason =
+        "This browser cannot record WAV or MP3 audio, and audio analysis accepts WAV/MP3 only. Upload a WAV/MP3 file instead."
+      setRecordingUnavailableReason(reason)
+      setVoiceStatus("error")
+      setVoiceError(reason)
+      return
+    }
+
+    const recorder = createVoiceRecorder({
+      onFinished: (outcome) => {
+        recorderRef.current = null
+        analyzeRef.current.reset()
+        if (!outcome.ok) {
+          clearVoiceAudio()
+          setVoiceStatus("error")
+          setVoiceError(recordingErrorMessage(outcome.error))
+          return
+        }
+
+        const result = outcome.result
+        const normalizedMime = normalizeMimeType(result.mimeType)
+        if (!isBackendAcceptedAudioMimeType(result.mimeType)) {
+          clearVoiceAudio()
+          setVoiceStatus("error")
+          setVoiceError(
+            `This browser recorded ${normalizedMime || "an unsupported format"}, but audio analysis accepts WAV or MP3 only. Upload a WAV/MP3 file, or record in a browser that can produce WAV/MP3 audio.`,
+          )
+          return
+        }
+
+        if (!isAudioBase64WithinLimit(result.base64, MAX_AUDIO_BASE64_CHARS)) {
+          clearVoiceAudio()
+          setVoiceStatus("error")
+          setVoiceError("Recording is too large to analyze. Record a shorter clip or upload a smaller WAV/MP3 file.")
+          return
+        }
+
+        if (audioUrlRef.current) {
+          URL.revokeObjectURL(audioUrlRef.current)
+        }
+        const url = URL.createObjectURL(result.blob)
+        audioUrlRef.current = url
+        setVoiceAudio({
+          base64: result.base64,
+          mimeType: normalizedMime || result.mimeType,
+          sizeBytes: result.sizeBytes,
+          durationMs: result.durationMs,
+          url,
+        })
+        setVoiceStatus("ready")
+        setVoiceError(null)
+      },
+    })
     recorderRef.current = recorder
     try {
       await recorder.start()
       clearVoiceAudio()
+      analyzeRef.current.reset()
       setVoiceStatus("recording")
+      setVoiceError(null)
     } catch (error) {
-      recorderRef.current = null
-      setVoiceStatus("error")
+      if (recorderRef.current === recorder) {
+        recorderRef.current = null
+      }
+      // Start failed before recording began; keep any previous ready audio intact.
+      setVoiceStatus(voiceAudio ? "ready" : "error")
       setVoiceError(recordingErrorMessage(error))
     }
   }
@@ -279,45 +372,9 @@ export default function NewCasePage() {
     const recorder = recorderRef.current
     if (!recorder) return
     try {
-      const result = await recorder.stop()
-      recorderRef.current = null
-
-      const normalizedMime = normalizeMimeType(result.mimeType)
-      if (!isBackendAcceptedAudioMimeType(result.mimeType)) {
-        clearVoiceAudio()
-        setVoiceStatus("error")
-        setVoiceError(
-          `This browser recorded ${normalizedMime || "an unsupported format"}, but audio analysis accepts WAV or MP3 only. Upload a WAV/MP3 file, or record in a browser that can produce WAV/MP3 audio.`,
-        )
-        return
-      }
-
-      if (!isAudioBase64WithinLimit(result.base64, MAX_AUDIO_BASE64_CHARS)) {
-        clearVoiceAudio()
-        setVoiceStatus("error")
-        setVoiceError("Recording is too large to analyze. Record a shorter clip or upload a smaller WAV/MP3 file.")
-        return
-      }
-
-      if (audioUrlRef.current) {
-        URL.revokeObjectURL(audioUrlRef.current)
-      }
-      const url = URL.createObjectURL(result.blob)
-      audioUrlRef.current = url
-      setVoiceAudio({
-        base64: result.base64,
-        mimeType: normalizedMime || result.mimeType,
-        sizeBytes: result.sizeBytes,
-        durationMs: result.durationMs,
-        url,
-      })
-      setVoiceStatus("ready")
-      setVoiceError(null)
-    } catch (error) {
-      recorderRef.current = null
-      clearVoiceAudio()
-      setVoiceStatus("error")
-      setVoiceError(recordingErrorMessage(error))
+      await recorder.stop()
+    } catch {
+      // onFinished handles completion/errors; ignore duplicate/manual-stop races.
     }
   }
 
@@ -327,7 +384,7 @@ export default function NewCasePage() {
       recorderRef.current = null
     }
     clearVoiceAudio()
-    analyze.reset()
+    analyzeRef.current.reset()
     setVoiceStatus("idle")
     setVoiceError(null)
     if (fileInputRef.current) fileInputRef.current.value = ""
@@ -336,6 +393,9 @@ export default function NewCasePage() {
   const handleUploadAudio = async (file: File | null) => {
     if (!file) return
     setVoiceError(null)
+    analyzeRef.current.reset()
+    clearVoiceAudio()
+    setVoiceStatus("idle")
 
     const extensionMime = mimeTypeFromName(file.name)
     const normalizedFileMime = normalizeMimeType(file.type)
@@ -532,33 +592,36 @@ export default function NewCasePage() {
                   variant="outline"
                   size="sm"
                   onClick={() => void handleStartRecording()}
-                  disabled={analyze.isPending || voiceStatus === "analyzing"}
+                  disabled={
+                    analyze.isPending ||
+                    voiceStatus === "analyzing" ||
+                    recordingSupported === null ||
+                    Boolean(recordingUnavailableReason)
+                  }
                 >
                   <Microphone data-icon="inline-start" aria-hidden />
                   {voiceAudio ? "Record again" : "Record"}
                 </Button>
               )}
 
-              <label className="inline-flex">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".wav,.mp3,audio/wav,audio/mpeg,audio/mp3"
-                  className="sr-only"
-                  onChange={(event) => void handleUploadAudio(event.target.files?.[0] ?? null)}
-                  disabled={analyze.isPending || voiceStatus === "recording" || voiceStatus === "analyzing"}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  render={<span />}
-                  disabled={analyze.isPending || voiceStatus === "recording" || voiceStatus === "analyzing"}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  Upload audio
-                </Button>
-              </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".wav,.mp3,audio/wav,audio/mpeg,audio/mp3"
+                className="sr-only"
+                aria-label="Upload WAV or MP3 audio"
+                onChange={(event) => void handleUploadAudio(event.target.files?.[0] ?? null)}
+                disabled={analyze.isPending || voiceStatus === "recording" || voiceStatus === "analyzing"}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={analyze.isPending || voiceStatus === "recording" || voiceStatus === "analyzing"}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Upload audio
+              </Button>
 
               {voiceAudio ? (
                 <Button
@@ -583,10 +646,13 @@ export default function NewCasePage() {
                 {voiceStatus === "analyzing" && "Analyzing audio…"}
                 {voiceStatus === "error" && "Error"}
               </span>
-              {recordingSupported === false && voiceStatus === "idle"
-                ? " (microphone recording unavailable in this browser; upload a WAV/MP3 file)"
-                : null}
             </p>
+
+            {recordingUnavailableReason ? (
+              <Alert>
+                <AlertDescription>{recordingUnavailableReason}</AlertDescription>
+              </Alert>
+            ) : null}
 
             {voiceAudio ? (
               <div className="rounded-md border bg-muted/30 p-3 space-y-2">
