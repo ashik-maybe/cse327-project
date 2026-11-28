@@ -6,7 +6,12 @@
 // - Network-first for /api/*: always hit the network and never write API
 //   responses to the cache — they are session-cookie gated and dynamic.
 // - Navigations fall back to a precached offline document when the network fails.
-const CACHE_NAME = "campbridge-v3"
+// - OSM map tiles are cached in a bounded dedicated cache (best-effort). Only
+//   previously viewed tiles may be available offline; tile availability is not
+//   guaranteed.
+const CACHE_NAME = "campbridge-v5"
+const TILE_CACHE_NAME = "campbridge-map-tiles-v2"
+const MAX_TILE_ENTRIES = 120
 const OFFLINE_URL = "/offline"
 
 // Version-stable, same-origin prefixes that are safe to serve from cache.
@@ -41,6 +46,23 @@ function isApiRequest(url) {
   return url.pathname === "/api" || url.pathname.startsWith("/api/")
 }
 
+function isOsmTileRequest(url, request) {
+  if (request.method !== "GET") return false
+  if (url.protocol !== "https:") return false
+  const host = url.hostname.toLowerCase()
+  const isOsmHost = host === "tile.openstreetmap.org" || host.endsWith(".tile.openstreetmap.org")
+  if (!isOsmHost) return false
+  return /^\/\d+\/\d+\/\d+(@2x)?\.(png|jpg|jpeg|webp)$/i.test(url.pathname)
+}
+
+async function trimCache(cacheName, maxEntries) {
+  const cache = await caches.open(cacheName)
+  const keys = await cache.keys()
+  const overflow = keys.length - maxEntries
+  if (overflow <= 0) return
+  await Promise.all(keys.slice(0, overflow).map((key) => cache.delete(key)))
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
@@ -56,7 +78,9 @@ self.addEventListener("activate", (event) => {
     (async () => {
       const names = await caches.keys()
       await Promise.all(
-        names.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name))
+        names
+          .filter((name) => name !== CACHE_NAME && name !== TILE_CACHE_NAME)
+          .map((name) => caches.delete(name))
       )
       await self.clients.claim()
     })()
@@ -88,7 +112,39 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url)
 
-  // Only handle same-origin requests; third-party traffic passes through.
+  // OSM map tiles: bounded, best-effort cache for offline field use.
+  // Network-first so fresh tiles win online; falls back to cached tile when
+  // offline/unreachable. No other cross-origin traffic is cached.
+  if (isOsmTileRequest(url, request)) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(TILE_CACHE_NAME)
+        try {
+          const response = await fetch(request)
+          const cacheControl = response.headers.get("cache-control") ?? ""
+          const cacheableTile =
+            (response.ok && response.type === "basic") ||
+            (response.type === "opaque" && response.status === 0)
+          if (cacheableTile && !/no-store|private/i.test(cacheControl)) {
+            try {
+              await cache.put(request, response.clone())
+              await trimCache(TILE_CACHE_NAME, MAX_TILE_ENTRIES)
+            } catch {
+              // A failed cache write must never break the response.
+            }
+          }
+          return response
+        } catch {
+          const cached = await cache.match(request)
+          if (cached) return cached
+          return new Response("", { status: 504, statusText: "Offline tile unavailable" })
+        }
+      })()
+    )
+    return
+  }
+
+  // Only handle same-origin requests; other third-party traffic passes through.
   if (url.origin !== self.location.origin) return
 
   // API traffic is network-first and never persisted: responses are

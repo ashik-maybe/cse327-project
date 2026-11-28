@@ -5,7 +5,15 @@ import { useEffect, useRef, type MutableRefObject } from "react"
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet"
 import "leaflet/dist/leaflet.css"
 import type { ServicePointRecord } from "@/lib/api"
-import { categoryColor, categoryLabel, directionsUrl, formatDistanceKm } from "./categories"
+import {
+  appleMapsDirectionsUrl,
+  categoryColor,
+  categoryLabel,
+  coordinateText,
+  directionsUrl,
+  formatDistanceKm,
+  osmDirectionsUrl,
+} from "./categories"
 
 const CAMP_CENTER: [number, number] = [21.1952, 92.1523]
 
@@ -136,9 +144,18 @@ export default function ServiceMap({ points, selectedPointId, onSelect, userLoca
               {point.area ? <p>{point.area}</p> : null}
               {point.openingHours ? <p>{point.openingHours}</p> : null}
               {typeof distanceById[point.id] === "number" ? <p>{formatDistanceKm(distanceById[point.id])} away</p> : null}
-              <a href={directionsUrl(point)} target="_blank" rel="noreferrer">
-                Directions
-              </a>
+              <p className="text-xs">{coordinateText(point)}</p>
+              <div className="flex flex-wrap gap-x-2 gap-y-1">
+                <a href={directionsUrl(point)} target="_blank" rel="noreferrer">
+                  Google Maps
+                </a>
+                <a href={appleMapsDirectionsUrl(point)} target="_blank" rel="noreferrer">
+                  Apple Maps
+                </a>
+                <a href={osmDirectionsUrl(point)} target="_blank" rel="noreferrer">
+                  OpenStreetMap
+                </a>
+              </div>
             </div>
           </Popup>
         </Marker>

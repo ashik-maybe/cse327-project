@@ -22,12 +22,20 @@ export function directionsUrl(point: Pick<ServicePointRecord, "latitude" | "long
   return `https://www.google.com/maps/dir/?api=1&destination=${point.latitude},${point.longitude}`
 }
 
+export function appleMapsDirectionsUrl(point: Pick<ServicePointRecord, "latitude" | "longitude">) {
+  return `https://maps.apple.com/?daddr=${point.latitude},${point.longitude}&dirflg=d`
+}
+
 export function osmDirectionsUrl(point: Pick<ServicePointRecord, "latitude" | "longitude">) {
   return `https://www.openstreetmap.org/directions?to=${point.latitude},${point.longitude}`
 }
 
 export function geoUrl(point: Pick<ServicePointRecord, "latitude" | "longitude" | "name">) {
   return `geo:${point.latitude},${point.longitude}?q=${point.latitude},${point.longitude}(${encodeURIComponent(point.name)})`
+}
+
+export function coordinateText(point: Pick<ServicePointRecord, "latitude" | "longitude">) {
+  return `${point.latitude}, ${point.longitude}`
 }
 
 export function distanceKm(
