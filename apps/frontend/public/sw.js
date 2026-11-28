@@ -9,7 +9,7 @@
 // - OSM map tiles are cached in a bounded dedicated cache (best-effort). Only
 //   previously viewed tiles may be available offline; tile availability is not
 //   guaranteed.
-const CACHE_NAME = "campbridge-v5"
+const CACHE_NAME = "campbridge-v6"
 const TILE_CACHE_NAME = "campbridge-map-tiles-v2"
 const MAX_TILE_ENTRIES = 120
 const OFFLINE_URL = "/offline"
@@ -85,6 +85,45 @@ self.addEventListener("activate", (event) => {
       await self.clients.claim()
     })()
   )
+})
+
+// Notification groundwork (local/test + future push payloads). No server push subscription yet.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close()
+  const target = (event.notification && event.notification.data && event.notification.data.url) || "/"
+  event.waitUntil(
+    (async () => {
+      const allClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
+      for (const client of allClients) {
+        if ("focus" in client) {
+          try {
+            await client.focus()
+            if ("navigate" in client && target) await client.navigate(target)
+            return
+          } catch {
+            // try next client / fallback below
+          }
+        }
+      }
+      if (self.clients.openWindow) await self.clients.openWindow(target)
+    })(),
+  )
+})
+
+self.addEventListener("push", (event) => {
+  let payload = {}
+  try {
+    payload = event.data ? event.data.json() : {}
+  } catch {
+    payload = { body: event.data ? event.data.text() : "" }
+  }
+  const title = payload.title || "CampBridge"
+  const options = {
+    body: payload.body || "You have a new CampBridge update.",
+    icon: "/favicon.ico",
+    data: { url: payload.url || "/" },
+  }
+  event.waitUntil(self.registration.showNotification(title, options))
 })
 
 self.addEventListener("fetch", (event) => {

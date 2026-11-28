@@ -14,7 +14,8 @@
     "db:migrate": "cd apps/backend && bun run db:migrate",
     "db:seed": "cd apps/backend && bun run db:seed",
     "verify": "cd packages/shared && bun run typecheck && cd ../../apps/backend && bun run typecheck && bun test src && cd ../frontend && bun run typecheck && bun test && bun run lint",
-    "smoke": "bash scripts/smoke.sh"
+    "smoke": "bash scripts/smoke.sh",
+    "e2e:api": "node scripts/e2e-release.mjs"
   },
   "dependencies": {
     "@campbridge/shared": "workspace:*"

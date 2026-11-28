@@ -1,9 +1,11 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/lib/auth"
 import { useI18n } from "@/lib/i18n"
 import { auditLogsApi, authApi, usersApi, type ManagedUser } from "@/lib/api"
+import { notificationsSupported, notificationPermission, requestNotificationPermission, showLocalNotification } from "@/lib/notifications"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -19,6 +21,7 @@ function formatDate(value?: string) {
 }
 
 export default function SettingsPage() {
+  const router = useRouter()
   const { user, isLoading, refresh } = useAuth()
   const { locale, setLocale, t } = useI18n()
   const queryClient = useQueryClient()
@@ -26,6 +29,8 @@ export default function SettingsPage() {
   const [draftRoles, setDraftRoles] = useState<Record<string, ManagedUser["role"]>>({})
   const [newPassword, setNewPassword] = useState("")
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null)
+  const [notifPermission, setNotifPermission] = useState(() => notificationPermission())
+  const [notifMessage, setNotifMessage] = useState<string | null>(null)
 
   const usersQuery = useQuery({
     queryKey: ["users", "admin"],
@@ -71,8 +76,8 @@ export default function SettingsPage() {
   async function handleSessionInvalidation(self: boolean) {
     if (!self) return
     await authApi.logout().catch(() => undefined)
-    await queryClient.invalidateQueries({ queryKey: ["auth", "me"] })
-    window.location.href = "/login"
+    queryClient.clear()
+    router.replace("/login")
   }
 
   const revokeSessionsMutation = useMutation({
@@ -103,11 +108,11 @@ export default function SettingsPage() {
     mutationFn: (password: string) => authApi.resetPassword(password),
     onSuccess: async () => {
       setNewPassword("")
-      setPasswordMessage("Password updated.")
+      setPasswordMessage(t("settings.password_updated"))
       await refresh()
     },
     onError: (err) => {
-      setPasswordMessage(err instanceof Error ? err.message : "Could not update password.")
+      setPasswordMessage(err instanceof Error ? err.message : t("settings.password_update_failed"))
     },
   })
 
@@ -146,27 +151,27 @@ export default function SettingsPage() {
             {user?.role === "team_lead" ? t("role.team_lead") : t("role.volunteer")}
           </p>
           {user?.mustResetPassword ? (
-            <p className="text-amber-700 dark:text-amber-300">Password reset required. Set a new password below.</p>
+            <p className="text-amber-700 dark:text-amber-300">{t("settings.password_reset_notice")}</p>
           ) : null}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Password</CardTitle>
+          <CardTitle>{t("settings.password")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            {user?.mustResetPassword ? "Your account requires a password reset before continuing normal use." : "Set a new password for your account."}
+            {user?.mustResetPassword ? t("settings.password_reset_required") : t("settings.password_help")}
           </p>
           <div className="space-y-1.5">
-            <Label htmlFor="new-password">New password</Label>
+            <Label htmlFor="new-password">{t("settings.new_password")}</Label>
             <Input
               id="new-password"
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="At least 8 characters"
+              placeholder={t("settings.new_password_placeholder")}
               autoComplete="new-password"
             />
           </div>
@@ -176,14 +181,14 @@ export default function SettingsPage() {
               onClick={() => {
                 setPasswordMessage(null)
                 if (newPassword.length < 8) {
-                  setPasswordMessage("Password must be at least 8 characters.")
+                  setPasswordMessage(t("settings.password_too_short"))
                   return
                 }
                 selfResetMutation.mutate(newPassword)
               }}
               disabled={selfResetMutation.isPending}
             >
-              {selfResetMutation.isPending ? "Saving..." : "Update password"}
+              {selfResetMutation.isPending ? t("settings.saving") : t("settings.update_password")}
             </Button>
             {passwordMessage ? <p className="text-sm text-muted-foreground" role="status">{passwordMessage}</p> : null}
           </div>
@@ -210,6 +215,57 @@ export default function SettingsPage() {
         <CardContent className="flex items-center justify-between gap-4 text-sm">
           <span className="text-muted-foreground">{t("settings.theme_help")}</span>
           <ThemeToggle />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("settings.notifications")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <p className="text-muted-foreground">{t("settings.notifications_help")}</p>
+          {!notificationsSupported() ? (
+            <p className="text-muted-foreground">{t("settings.notifications_not_supported")}</p>
+          ) : (
+            <>
+              <p>
+                <span className="text-muted-foreground">{t("settings.notifications_permission")}: </span>
+                <span className="font-medium">
+                  {notifPermission === "granted"
+                    ? t("settings.notifications_granted")
+                    : notifPermission === "denied"
+                      ? t("settings.notifications_denied_label")
+                      : t("settings.notifications_default")}
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    setNotifMessage(null)
+                    const p = await requestNotificationPermission()
+                    setNotifPermission(p)
+                  }}
+                >
+                  {t("settings.notifications_enable")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={notifPermission !== "granted"}
+                  onClick={async () => {
+                    const ok = await showLocalNotification("CampBridge", "This is a local test notification.")
+                    setNotifMessage(ok ? t("settings.notifications_test_sent") : t("settings.notifications_test_failed"))
+                  }}
+                >
+                  {t("settings.notifications_test")}
+                </Button>
+              </div>
+              {notifPermission === "denied" ? <p className="text-xs text-amber-700 dark:text-amber-300">{t("settings.notifications_denied")}</p> : null}
+              {notifMessage ? <p className="text-xs text-muted-foreground" role="status">{notifMessage}</p> : null}
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -317,14 +373,14 @@ export default function SettingsPage() {
       {isLead ? (
         <Card>
           <CardHeader>
-            <CardTitle>Recent audit log</CardTitle>
+            <CardTitle>{t("settings.audit_log")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">Recent sensitive actions (roles, access, exports, password resets).</p>
-            {auditQuery.isLoading ? <LoadingState label="Loading audit log…" /> : null}
-            {auditQuery.isError ? <ErrorState title="Could not load audit log" description="Try again." action={<Button size="sm" variant="outline" onClick={() => void auditQuery.refetch()}>Retry</Button>} /> : null}
+            <p className="text-sm text-muted-foreground">{t("settings.audit_log_help")}</p>
+            {auditQuery.isLoading ? <LoadingState label={t("settings.audit_loading")} /> : null}
+            {auditQuery.isError ? <ErrorState title={t("settings.audit_error")} description={t("common.try_again")} action={<Button size="sm" variant="outline" onClick={() => void auditQuery.refetch()}>{t("action.retry")}</Button>} /> : null}
             {!auditQuery.isLoading && !auditQuery.isError && (auditQuery.data?.length ?? 0) === 0 ? (
-              <p className="text-sm text-muted-foreground">No audit entries yet.</p>
+              <p className="text-sm text-muted-foreground">{t("settings.audit_none")}</p>
             ) : null}
             <ul className="space-y-2">
               {auditQuery.data?.map((entry) => (

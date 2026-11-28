@@ -14,20 +14,19 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { ApiError, authApi } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 
-const registerFormSchema = registerSchema
-  .extend({
-    confirmPassword: z.string(),
-  })
-  .refine((values) => values.password === values.confirmPassword, {
-    path: ["confirmPassword"],
-    message: "Passwords do not match.",
-  })
-
-type RegisterValues = z.infer<typeof registerFormSchema>
+const baseRegisterFormSchema = registerSchema.extend({ confirmPassword: z.string() })
+type RegisterValues = z.infer<typeof baseRegisterFormSchema>
 
 export default function RegisterPage() {
   const router = useRouter()
+  const { t } = useI18n()
+
+  const registerFormSchema = baseRegisterFormSchema.refine((values) => values.password === values.confirmPassword, {
+    path: ["confirmPassword"],
+    message: t("auth.passwords_mismatch"),
+  })
 
   const form = useForm<RegisterValues>({
     resolver: zodResolver(registerFormSchema),
@@ -46,7 +45,7 @@ export default function RegisterPage() {
   })
 
   const errorMessage =
-    register.error instanceof ApiError ? register.error.message : register.error ? "Could not register." : null
+    register.error instanceof ApiError ? register.error.message : register.error ? t("auth.register_failed") : null
 
   return (
     <Card>
@@ -54,13 +53,13 @@ export default function RegisterPage() {
         <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-primary/10">
           <FirstAid className="size-5 text-primary" aria-hidden />
         </div>
-        <CardTitle className="text-xl">Create your account</CardTitle>
-        <CardDescription>Join your camp coordination team.</CardDescription>
+        <CardTitle className="text-xl">{t("auth.register_title")}</CardTitle>
+        <CardDescription>{t("auth.register_desc")}</CardDescription>
       </CardHeader>
       <CardContent>
         {register.isSuccess ? (
           <Alert>
-            <AlertDescription>Account created. You can sign in now.</AlertDescription>
+            <AlertDescription>{t("auth.account_created")}</AlertDescription>
           </Alert>
         ) : (
           <form
@@ -69,7 +68,7 @@ export default function RegisterPage() {
             noValidate
           >
             <div className="space-y-1.5">
-              <Label htmlFor="name">Full name</Label>
+              <Label htmlFor="name">{t("auth.full_name")}</Label>
               <Input id="name" autoComplete="name" aria-invalid={Boolean(form.formState.errors.name)} {...form.register("name")} />
               {form.formState.errors.name ? (
                 <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
@@ -77,7 +76,7 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">{t("auth.email")}</Label>
               <Input id="email" type="email" autoComplete="email" aria-invalid={Boolean(form.formState.errors.email)} {...form.register("email")} />
               {form.formState.errors.email ? (
                 <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>
@@ -85,11 +84,11 @@ export default function RegisterPage() {
             </div>
 
             <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-              New accounts join as volunteers. A team lead can promote you later.
+              {t("auth.join_as_volunteer")}
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">{t("auth.password")}</Label>
               <Input id="password" type="password" autoComplete="new-password" aria-invalid={Boolean(form.formState.errors.password)} {...form.register("password")} />
               {form.formState.errors.password ? (
                 <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
@@ -97,7 +96,7 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="confirmPassword">Confirm password</Label>
+              <Label htmlFor="confirmPassword">{t("auth.confirm_password")}</Label>
               <Input id="confirmPassword" type="password" autoComplete="new-password" aria-invalid={Boolean(form.formState.errors.confirmPassword)} {...form.register("confirmPassword")} />
               {form.formState.errors.confirmPassword ? (
                 <p className="text-xs text-destructive">{form.formState.errors.confirmPassword.message}</p>
@@ -111,16 +110,16 @@ export default function RegisterPage() {
             ) : null}
 
             <Button type="submit" className="w-full" disabled={register.isPending}>
-              {register.isPending ? "Creating account…" : "Create account"}
+              {register.isPending ? t("action.creating_account") : t("action.create_account")}
               {!register.isPending ? <ArrowRight data-icon="inline-end" aria-hidden /> : null}
             </Button>
           </form>
         )}
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          Already registered?{" "}
+          {t("auth.have_account")}{" "}
           <Link href="/login" className="font-medium text-primary underline-offset-4 hover:underline">
-            Sign in
+            {t("action.sign_in")}
           </Link>
         </p>
       </CardContent>

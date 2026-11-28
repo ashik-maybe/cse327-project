@@ -22,6 +22,7 @@ This document records what was actually verified and what still requires manual/
 | DB-backed backend HTTP integration tests | NOT RUN | Local Postgres not running (`ECONNREFUSED 127.0.0.1:5432`) |
 | Full compose stack smoke (`podman compose up`, web+api+db) | NOT RUN | Not executed in this session |
 | `scripts/smoke.sh` end-to-end smoke | NOT RUN | Requires running compose/db/runtime |
+| `scripts/e2e-release.mjs` API flow against running backend | NOT RUN | Requires running backend + seeded demo accounts |
 | Real browser voice flow (mic -> analyze -> apply -> save) | NOT RUN | No manual browser run |
 | Real remote AI audio analysis | NOT RUN | No live configured AI endpoint exercised |
 | Mobile browser map interaction (fly-to/popup/touch) | NOT RUN | No manual browser/mobile run |
@@ -84,11 +85,10 @@ Mark each as PASS / FAIL / BLOCKED with evidence (screenshot/log/command output)
 
 ### Known gaps / risks (current)
 - No browser/manual E2E evidence in this session.
-- No CI E2E browser job; smoke script not run.
+- No CI E2E browser job; smoke script and API e2e proof script were not run against a live stack in this session.
+- Notification support is local groundwork only (permission + local test notification + SW click/push handler); no server push subscription/storage/delivery.
 - Offline trust covers service-point data cache, not map tiles.
-- CSV export contains case fields (including contact/location) for authorized users; no redacted export mode.
-- Localization is partial (shell/nav/settings), not full app translation.
-- Attachments table exists (migration) but no upload/download API/UI yet.
+- Localization is partial (high-value screens + shell/settings/states/badges), not full app translation.
 - Safety assignment/checklist/timeline UI is partial (API/schema support exists).
 
 ## Evidence commands to rerun
@@ -97,4 +97,5 @@ Mark each as PASS / FAIL / BLOCKED with evidence (screenshot/log/command output)
 cd apps/backend && bun run typecheck && bun test src
 cd apps/frontend && bun run typecheck && bun test && bun run lint
 ./scripts/smoke.sh   # requires podman + running/available db service
+node scripts/e2e-release.mjs   # requires running backend + seeded demo accounts (BASE_URL override supported)
 ```

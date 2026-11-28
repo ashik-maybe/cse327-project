@@ -1,0 +1,10 @@
+{
+  "name": "CampBridge",
+  "short_name": "CampBridge",
+  "description": "CampBridge field coordination app",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e"
+}

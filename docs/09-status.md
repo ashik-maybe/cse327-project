@@ -21,14 +21,14 @@ All eight milestones are implemented on `shared`.
 
 ## Verified
 
-- `bun run verify`: shared/backend/frontend typechecks, 15 backend unit tests,
-  frontend lint. Frontend tests cover auth guards, shared form schemas and
+- `bun run verify`: shared/backend/frontend typechecks, backend tests, and
+  frontend lint/tests. Frontend tests cover auth guards, shared form schemas and
   offline IDs.
 - HTTP integration tests cover case isolation, assignment, safety visibility,
   service-point role checks and the auth lifecycle. DB integration tests cover
   migrations, constraints and defaults.
-- `bun run smoke.sh` brings up a throwaway database and checks health, login,
-  cases, safety and AI endpoints.
+- `bun run smoke.sh` brings up a throwaway database and checks health, ready,
+  login, cases, safety and AI endpoints.
 - GitHub Actions runs verify, the frontend build and the integration suite.
 - Production startup rejects missing, default or short secrets; demo seeding is
   behind `SEED_DEMO=1`; demo login buttons are hidden unless explicitly enabled.
@@ -39,6 +39,7 @@ All eight milestones are implemented on `shared`.
   AI endpoints, 404/validation contracts.
 - Both container images build; the web image starts and serves `/login` (200).
 - Voice + map code pass (2026-12-04): frontend typecheck/tests/lint PASS; backend typecheck/src tests PASS. Voice intake UI wired to real `aiApi.caseIntake` audio path with supported-format handling; map has filter/count/clear + list-marker selection sync + manage feedback hardening. Manual browser/remote-AI proof still pending.
+- Release polish groundwork (2026-12-09, local): high-value EN/BN i18n coverage extended (auth/dashboard/cases/safety/offline/states/badges/theme/settings), local notification groundwork added (permission + local test + SW notificationclick/push handler + manifest hook-up, no server push), and dependency-free API e2e proof script added (`node scripts/e2e-release.mjs`; syntax-checked). No live smoke/e2e run in this session.
 
 ## Not yet verified
 

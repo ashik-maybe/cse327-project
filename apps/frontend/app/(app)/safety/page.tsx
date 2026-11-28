@@ -16,11 +16,13 @@ import {
 } from "@/components/ui/select"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatDateTime } from "@/components/states"
+import { useI18n } from "@/lib/i18n"
 
 const SAFETY_STATUSES = ["new", "acknowledged", "in_progress", "needs_follow_up", "resolved", "safe"] as const
 
 export default function SafetyPage() {
   const { user } = useAuth()
+  const { t } = useI18n()
   const isLead = user?.role === "team_lead"
   const queryClient = useQueryClient()
   const { data, isLoading, isError } = useQuery({
@@ -46,24 +48,24 @@ export default function SafetyPage() {
     },
   })
 
-  const statusError = updateStatus.isError ? "Could not update the report status. Try again." : null
+  const statusError = updateStatus.isError ? t("safety.status_update_error") : null
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Safety reports</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{t("safety.title")}</h1>
       <p className="text-sm text-muted-foreground">
-        Anonymized safety reports for the team.
+        {t("safety.subtitle")}
       </p>
 
-      {isLoading ? <LoadingState label="Loading safety reports…" /> : null}
+      {isLoading ? <LoadingState label={t("safety.loading")} /> : null}
 
       {isError ? (
         <ErrorState
-          title="Could not load safety reports"
-          description="Check your connection and try again."
+          title={t("safety.error")}
+          description={t("safety.error_desc")}
           action={
             <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
-              Retry
+              {t("action.retry")}
             </Button>
           }
         />
@@ -71,11 +73,11 @@ export default function SafetyPage() {
 
       {data && data.length === 0 ? (
         <EmptyState
-          title="No safety reports yet"
-          description="Create your first safety report to start."
+          title={t("safety.none")}
+          description={t("safety.none_desc")}
           action={
             <Button size="sm" render={<Link href="/safety/new" />}>
-              Create report
+              {t("safety.create")}
             </Button>
           }
         />
@@ -95,9 +97,9 @@ export default function SafetyPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground capitalize">{report.incidentType}</p>
-                    <p className="text-sm text-muted-foreground capitalize">Urgency: {report.urgency}</p>
+                    <p className="text-sm text-muted-foreground capitalize">{t("safety.urgency_label")} {report.urgency}</p>
                   </div>
-                  <Button size="xs" variant="outline" render={<Link href={`/safety/${report.id}`} />}>Open</Button>
+                  <Button size="xs" variant="outline" render={<Link href={`/safety/${report.id}`} />}>{t("common.open")}</Button>
                 </div>
                 <p className="text-xs text-muted-foreground">{formatDateTime(report.createdAt)}</p>
                 {isLead ? (
@@ -108,7 +110,7 @@ export default function SafetyPage() {
                         updateStatus.mutate({ id: report.id, status: value as SafetyRecord["status"] })
                       }
                     >
-                      <SelectTrigger aria-label="Report status" className="w-full" disabled={updateStatus.isPending || quickAction.isPending}>
+                      <SelectTrigger aria-label={t("safety.report_status_aria")} className="w-full" disabled={updateStatus.isPending || quickAction.isPending}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -120,12 +122,12 @@ export default function SafetyPage() {
                       </SelectContent>
                     </Select>
                     <div className="flex flex-wrap gap-2">
-                      <Button size="xs" variant="outline" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "safe", needsFollowUp: false } })}>Mark safe</Button>
-                      <Button size="xs" variant="outline" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "needs_follow_up", needsFollowUp: true } })}>Needs follow-up</Button>
+                      <Button size="xs" variant="outline" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "safe", needsFollowUp: false } })}>{t("safety.mark_safe")}</Button>
+                      <Button size="xs" variant="outline" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "needs_follow_up", needsFollowUp: true } })}>{t("safety.needs_follow_up")}</Button>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground capitalize">Status: {report.status.replaceAll("_", " ")}</p>
+                  <p className="text-xs text-muted-foreground capitalize">{t("safety.status_label")} {report.status.replaceAll("_", " ")}</p>
                 )}
               </CardContent>
             </Card>

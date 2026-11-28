@@ -20,6 +20,7 @@ import { CategoryLabel, StatusBadge, UrgencyBadge } from "@/components/case-badg
 import { useAuth } from "@/lib/auth"
 import { casesApi, type CaseRecord } from "@/lib/api"
 import { usePendingCount } from "@/lib/offline"
+import { useI18n } from "@/lib/i18n"
 
 const PAGE_SIZE = 10
 
@@ -31,6 +32,7 @@ function formatDate(value?: string) {
 }
 
 function CaseRow({ item, now }: { item: CaseRecord; now: number }) {
+  const { t } = useI18n()
   const overdue = item.nextContactAt ? new Date(item.nextContactAt).getTime() < now && item.status !== "resolved" : false
   return (
     <li>
@@ -50,7 +52,7 @@ function CaseRow({ item, now }: { item: CaseRecord; now: number }) {
                 </span>
               ) : null}
               {item.createdAt ? <span className="text-xs text-muted-foreground">{formatDate(item.createdAt)}</span> : null}
-              {overdue ? <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Overdue contact</span> : null}
+              {overdue ? <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{t("cases.overdue_contact")}</span> : null}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -65,6 +67,7 @@ function CaseRow({ item, now }: { item: CaseRecord; now: number }) {
 
 export default function CasesPage() {
   const { user } = useAuth()
+  const { t } = useI18n()
   const searchParams = useSearchParams()
   const [now] = useState(() => Date.now())
   const [q, setQ] = useState(() => searchParams.get("q") ?? "")
@@ -110,18 +113,18 @@ export default function CasesPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Cases</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("cases.title")}</h1>
           <p className="text-sm text-muted-foreground">
-            {user?.role === "team_lead" ? "Every case across the team." : "Cases you created or were assigned."}
+            {user?.role === "team_lead" ? t("cases.subtitle_lead") : t("cases.subtitle_vol")}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {pendingCount > 0 ? (
             <span
               className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
-              title="Cases queued offline — they sync when you are back online"
+              title={t("cases.pending_title")}
             >
-              {pendingCount} pending
+              {pendingCount} {t("cases.pending")}
             </span>
           ) : null}
           <Button
@@ -140,7 +143,7 @@ export default function CasesPage() {
               window.open(casesApi.exportUrl(params, "redacted"), "_blank", "noopener,noreferrer")
             }}
           >
-            Export CSV (redacted)
+            {t("cases.export_redacted")}
           </Button>
           {user?.role === "team_lead" ? (
             <Button
@@ -159,12 +162,12 @@ export default function CasesPage() {
                 window.open(casesApi.exportUrl(params, "full"), "_blank", "noopener,noreferrer")
               }}
             >
-              Export full CSV (sensitive)
+              {t("cases.export_full")}
             </Button>
           ) : null}
           <Button render={<Link href="/cases/new" />}>
             <Plus data-icon="inline-start" aria-hidden />
-            New case
+            {t("cases.new_case")}
           </Button>
         </div>
       </div>
@@ -178,8 +181,8 @@ export default function CasesPage() {
               setQ(event.target.value)
               resetPage()
             }}
-            placeholder="Search summary or description"
-            aria-label="Search cases"
+            placeholder={t("cases.search_placeholder")}
+            aria-label={t("cases.search_aria")}
             className="pl-8"
           />
         </div>
@@ -191,15 +194,15 @@ export default function CasesPage() {
             resetPage()
           }}
         >
-          <SelectTrigger className="w-full sm:w-36" aria-label="Filter by status">
+          <SelectTrigger className="w-full sm:w-36" aria-label={t("cases.filter_status")}>
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            <SelectItem value="new">New</SelectItem>
-            <SelectItem value="in_progress">In progress</SelectItem>
-            <SelectItem value="referred">Referred</SelectItem>
-            <SelectItem value="resolved">Resolved</SelectItem>
+            <SelectItem value="all">{t("cases.all_statuses")}</SelectItem>
+            <SelectItem value="new">{t("status.new")}</SelectItem>
+            <SelectItem value="in_progress">{t("status.in_progress")}</SelectItem>
+            <SelectItem value="referred">{t("status.referred")}</SelectItem>
+            <SelectItem value="resolved">{t("status.resolved")}</SelectItem>
           </SelectContent>
         </Select>
 
@@ -210,15 +213,15 @@ export default function CasesPage() {
             resetPage()
           }}
         >
-          <SelectTrigger className="w-full sm:w-36" aria-label="Filter by urgency">
+          <SelectTrigger className="w-full sm:w-36" aria-label={t("cases.filter_urgency")}>
             <SelectValue placeholder="Urgency" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All urgency</SelectItem>
-            <SelectItem value="low">Low</SelectItem>
-            <SelectItem value="medium">Medium</SelectItem>
-            <SelectItem value="high">High</SelectItem>
-            <SelectItem value="critical">Critical</SelectItem>
+            <SelectItem value="all">{t("cases.all_urgency")}</SelectItem>
+            <SelectItem value="low">{t("urgency.low")}</SelectItem>
+            <SelectItem value="medium">{t("urgency.medium")}</SelectItem>
+            <SelectItem value="high">{t("urgency.high")}</SelectItem>
+            <SelectItem value="critical">{t("urgency.critical")}</SelectItem>
           </SelectContent>
         </Select>
 
@@ -229,42 +232,42 @@ export default function CasesPage() {
             resetPage()
           }}
         >
-          <SelectTrigger className="w-full sm:w-36" aria-label="Filter by category">
+          <SelectTrigger className="w-full sm:w-36" aria-label={t("cases.filter_category")}>
             <SelectValue placeholder="Category" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All categories</SelectItem>
-            <SelectItem value="shelter">Shelter</SelectItem>
-            <SelectItem value="protection">Protection</SelectItem>
-            <SelectItem value="food">Food</SelectItem>
-            <SelectItem value="wash">WASH</SelectItem>
-            <SelectItem value="health">Health</SelectItem>
-            <SelectItem value="other">Other</SelectItem>
+            <SelectItem value="all">{t("cases.all_categories")}</SelectItem>
+            <SelectItem value="shelter">{t("category.shelter")}</SelectItem>
+            <SelectItem value="protection">{t("category.protection")}</SelectItem>
+            <SelectItem value="food">{t("category.food")}</SelectItem>
+            <SelectItem value="wash">{t("category.wash")}</SelectItem>
+            <SelectItem value="health">{t("category.health")}</SelectItem>
+            <SelectItem value="other">{t("category.other")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant={assignedTo === "me" ? "default" : "outline"} onClick={() => { setAssignedTo((v) => (v === "me" ? "all" : "me")); resetPage() }}>
-          Assigned to me
+          {t("cases.assigned_to_me")}
         </Button>
         <Button size="sm" variant={overdue ? "default" : "outline"} onClick={() => { setOverdue((v) => !v); resetPage() }}>
-          Overdue contact
+          {t("cases.overdue_contact")}
         </Button>
         <Button size="sm" variant={stale ? "default" : "outline"} onClick={() => { setStale((v) => !v); resetPage() }}>
-          Stale (72h)
+          {t("cases.stale_72h")}
         </Button>
       </div>
 
-      {isLoading ? <LoadingState label="Loading cases…" /> : null}
+      {isLoading ? <LoadingState label={t("cases.loading")} /> : null}
 
       {isError ? (
         <ErrorState
-          title="Could not load cases"
-          description="Check your connection and try again."
+          title={t("cases.error")}
+          description={t("cases.error_desc")}
           action={
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              Retry
+              {t("action.retry")}
             </Button>
           }
         />
@@ -272,15 +275,15 @@ export default function CasesPage() {
 
       {!isLoading && !isError && items.length === 0 ? (
         <EmptyState
-          title={deferredQ || status !== "all" || urgency !== "all" || category !== "all" ? "No matching cases" : "No cases yet"}
+          title={deferredQ || status !== "all" || urgency !== "all" || category !== "all" ? t("cases.none_matching") : t("cases.none_yet")}
           description={
             deferredQ || status !== "all" || urgency !== "all" || category !== "all"
-              ? "Try clearing filters or a shorter search."
-              : "Log the first community request."
+              ? t("cases.none_matching_desc")
+              : t("cases.none_yet_desc")
           }
           action={
             <Button size="sm" render={<Link href="/cases/new" />}>
-              Log a case
+              {t("dashboard.log_case")}
             </Button>
           }
         />
@@ -301,7 +304,7 @@ export default function CasesPage() {
       {total > 0 ? (
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            {total} case{total === 1 ? "" : "s"} · page {page} of {totalPages}
+            {t("cases.total").replace("{count}", String(total)).replace("{plural}", total === 1 ? "" : "s").replace("{page}", String(page)).replace("{pages}", String(totalPages))}
           </p>
           <div className="flex gap-1">
             <Button
@@ -311,7 +314,7 @@ export default function CasesPage() {
               onClick={() => setPage((value) => Math.max(1, value - 1))}
             >
               <CaretLeft data-icon="inline-start" aria-hidden />
-              Previous
+              {t("cases.previous")}
             </Button>
             <Button
               variant="outline"
@@ -319,7 +322,7 @@ export default function CasesPage() {
               disabled={page >= totalPages}
               onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
             >
-              Next
+              {t("cases.next")}
               <CaretRight data-icon="inline-end" aria-hidden />
             </Button>
           </div>

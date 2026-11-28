@@ -18,6 +18,7 @@ import { EmptyState, ErrorState, LoadingState, formatDateTime } from "@/componen
 import { StatusBadge, UrgencyBadge } from "@/components/case-badges"
 import { useAuth } from "@/lib/auth"
 import { casesApi, dashboardApi } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 
 function StatCard({
   label,
@@ -66,6 +67,7 @@ function StatCard({
 
 export default function DashboardPage() {
   const { user } = useAuth()
+  const { t } = useI18n()
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["dashboard", "summary"],
     queryFn: dashboardApi.summary,
@@ -83,42 +85,40 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
-          {isLead ? "Team overview" : "My dashboard"}
+          {isLead ? t("dashboard.team_overview") : t("dashboard.my_dashboard")}
         </h1>
         <p className="text-sm text-muted-foreground">
-          {isLead
-            ? "Monitor the queue and keep urgent cases moving."
-            : "Your assigned work and recent community requests."}
+          {isLead ? t("dashboard.team_subtitle") : t("dashboard.my_subtitle")}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Stale = 72h · High urgency includes unresolved high + critical
+          {t("dashboard.stale_note")}
         </p>
       </div>
 
       <section aria-label="Quick actions" className="grid grid-cols-3 gap-2 sm:max-w-xl">
         <Button variant="outline" className="h-auto flex-col gap-1.5 py-3" render={<Link href="/cases/new" />}>
           <Plus className="size-5" aria-hidden />
-          <span className="text-xs font-medium">New case</span>
+          <span className="text-xs font-medium">{t("dashboard.new_case")}</span>
         </Button>
         <Button variant="outline" className="h-auto flex-col gap-1.5 py-3" render={<Link href="/safety/new" />}>
           <ShieldWarning className="size-5" aria-hidden />
-          <span className="text-xs font-medium">Safety report</span>
+          <span className="text-xs font-medium">{t("dashboard.safety_report")}</span>
         </Button>
         <Button variant="outline" className="h-auto flex-col gap-1.5 py-3" render={<Link href="/map" />}>
           <MapTrifold className="size-5" aria-hidden />
-          <span className="text-xs font-medium">Open map</span>
+          <span className="text-xs font-medium">{t("dashboard.open_map")}</span>
         </Button>
       </section>
 
-      {isLoading ? <LoadingState label="Loading summary…" /> : null}
+      {isLoading ? <LoadingState label={t("dashboard.loading_summary")} /> : null}
 
       {isError ? (
         <ErrorState
-          title="Could not load your summary"
-          description="Check your connection and try again."
+          title={t("dashboard.summary_error")}
+          description={t("dashboard.summary_error_desc")}
           action={
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              Retry
+              {t("action.retry")}
             </Button>
           }
         />
@@ -126,56 +126,56 @@ export default function DashboardPage() {
 
       {data && data.role === "volunteer" ? (
         <section aria-label="Your numbers" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="High urgency" value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
-          <StatCard label="Stale cases" value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
-          <StatCard label="Assigned to me" value={data.assignedToMeCount} icon={UserCircleCheck} href="/cases" />
-          <StatCard label="Recent cases" value={data.recentCaseCount} icon={FolderOpen} href="/cases" />
+          <StatCard label={t("dashboard.high_urgency")} value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
+          <StatCard label={t("dashboard.stale_cases")} value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
+          <StatCard label={t("dashboard.assigned_to_me")} value={data.assignedToMeCount} icon={UserCircleCheck} href="/cases" />
+          <StatCard label={t("dashboard.recent_cases")} value={data.recentCaseCount} icon={FolderOpen} href="/cases" />
         </section>
       ) : null}
 
       {data && data.role === "team_lead" ? (
         <section aria-label="Team numbers" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="High urgency" value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
-          <StatCard label="Stale cases" value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
-          <StatCard label="Unassigned" value={data.unassignedCount} icon={UserCircleCheck} href="/cases" />
-          <StatCard label="Recent safety reports" value={data.recentSafetyCount} icon={ShieldWarning} href="/safety" />
+          <StatCard label={t("dashboard.high_urgency")} value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
+          <StatCard label={t("dashboard.stale_cases")} value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
+          <StatCard label={t("dashboard.unassigned")} value={data.unassignedCount} icon={UserCircleCheck} href="/cases" />
+          <StatCard label={t("dashboard.recent_safety")} value={data.recentSafetyCount} icon={ShieldWarning} href="/safety" />
         </section>
       ) : null}
 
       {data ? (
         <Card>
           <CardContent className="py-4 text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">Handover:</span> {data.assignedToMeUnresolvedCount ?? 0} assigned unresolved · {data.overdueContactCount ?? 0} overdue contact · {data.staleCaseCount ?? 0} stale (72h)
+            <span className="font-medium text-foreground">{t("dashboard.handover")}</span> {data.assignedToMeUnresolvedCount ?? 0} {t("dashboard.assigned_unresolved")} · {data.overdueContactCount ?? 0} {t("dashboard.overdue_contact")} · {data.staleCaseCount ?? 0} {t("dashboard.stale_72h")}
           </CardContent>
         </Card>
       ) : null}
 
       <section aria-label="Case queue" className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold tracking-tight">Case queue</h2>
+          <h2 className="text-lg font-semibold tracking-tight">{t("dashboard.case_queue")}</h2>
           <Button variant="ghost" size="sm" render={<Link href="/cases" />}>
-            View all <ArrowRight data-icon="inline-end" aria-hidden />
+            {t("dashboard.view_all")} <ArrowRight data-icon="inline-end" aria-hidden />
           </Button>
         </div>
-        {queueQuery.isLoading ? <LoadingState label="Loading case queue…" /> : null}
+        {queueQuery.isLoading ? <LoadingState label={t("dashboard.loading_queue")} /> : null}
         {queueQuery.isError ? (
           <ErrorState
-            title="Could not load the case queue"
-            description="Check your connection and try again."
+            title={t("dashboard.queue_error")}
+            description={t("dashboard.queue_error_desc")}
             action={
               <Button variant="outline" size="sm" onClick={() => void queueQuery.refetch()}>
-                Retry
+                {t("action.retry")}
               </Button>
             }
           />
         ) : null}
         {queueQuery.data && queueQuery.data.items.length === 0 ? (
           <EmptyState
-            title="Queue is clear"
-            description={isLead ? "No cases need attention right now." : "No cases are assigned to you right now."}
+            title={t("dashboard.queue_clear")}
+            description={isLead ? t("dashboard.queue_clear_lead") : t("dashboard.queue_clear_vol")}
             action={
               <Button size="sm" render={<Link href="/cases/new" />}>
-                Log a case
+                {t("dashboard.log_case")}
               </Button>
             }
           />
@@ -191,7 +191,7 @@ export default function DashboardPage() {
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="truncate font-medium">{item.summary}</p>
                     <p className="text-xs text-muted-foreground">
-                      {item.assigneeName ?? "Unassigned"} · {formatDateTime(item.createdAt)}
+                      {item.assigneeName ?? t("dashboard.unassigned")} · {formatDateTime(item.createdAt)}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">

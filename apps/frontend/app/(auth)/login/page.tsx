@@ -14,17 +14,19 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { ApiError, authApi } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 
 type LoginValues = z.infer<typeof loginSchema>
-
-const DEMO = [
-  { label: "Volunteer", email: "volunteer@campbridge.local", password: "demo1234" },
-  { label: "Team lead", email: "lead@campbridge.local", password: "lead1234" },
-]
 
 export default function LoginPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const { t } = useI18n()
+
+  const DEMO = [
+    { label: t("role.volunteer"), email: "volunteer@campbridge.local", password: "demo1234" },
+    { label: t("role.team_lead"), email: "lead@campbridge.local", password: "lead1234" },
+  ]
 
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -43,10 +45,10 @@ export default function LoginPage() {
   const errorMessage =
     login.error instanceof ApiError
       ? login.error.code === "INVALID_CREDENTIALS"
-        ? "Email or password is incorrect."
+        ? t("auth.invalid_credentials")
         : login.error.message
       : login.error
-        ? "Could not sign in. Try again."
+        ? t("auth.login_failed")
         : null
 
   return (
@@ -55,8 +57,8 @@ export default function LoginPage() {
         <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-primary/10">
           <FirstAid className="size-5 text-primary" aria-hidden />
         </div>
-        <CardTitle className="text-xl">Sign in to CampBridge</CardTitle>
-        <CardDescription>Coordinate community requests with your team.</CardDescription>
+        <CardTitle className="text-xl">{t("auth.login_title")}</CardTitle>
+        <CardDescription>{t("auth.login_desc")}</CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -65,7 +67,7 @@ export default function LoginPage() {
           noValidate
         >
           <div className="space-y-1.5">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="email">{t("auth.email")}</Label>
             <Input
               id="email"
               type="email"
@@ -80,7 +82,7 @@ export default function LoginPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password">{t("auth.password")}</Label>
             <Input
               id="password"
               type="password"
@@ -100,14 +102,14 @@ export default function LoginPage() {
           ) : null}
 
           <Button type="submit" className="w-full" disabled={login.isPending}>
-            {login.isPending ? "Signing in…" : "Sign in"}
+            {login.isPending ? t("action.signing_in") : t("action.sign_in")}
             {!login.isPending ? <ArrowRight data-icon="inline-end" aria-hidden /> : null}
           </Button>
         </form>
 
         {process.env.NEXT_PUBLIC_DEMO_LOGIN === "true" ? (
           <div className="mt-5 space-y-2">
-            <p className="text-xs font-medium text-muted-foreground">Demo accounts</p>
+            <p className="text-xs font-medium text-muted-foreground">{t("auth.demo_accounts")}</p>
             <div className="flex gap-2">
               {DEMO.map((demo) => (
                 <Button
@@ -129,9 +131,9 @@ export default function LoginPage() {
         ) : null}
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          No account?{" "}
+          {t("auth.no_account")}{" "}
           <Link href="/register" className="font-medium text-primary underline-offset-4 hover:underline">
-            Create one
+            {t("auth.create_one")}
           </Link>
         </p>
       </CardContent>

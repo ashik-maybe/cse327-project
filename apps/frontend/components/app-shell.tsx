@@ -96,7 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {pendingCount > 0 ? (
               <span
                 className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
-                title="Cases queued offline — they sync when you are back online"
+                title={t("cases.pending_title")}
               >
                 {pendingCount} {t("shell.pending")}
               </span>
@@ -132,14 +132,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                         className="text-xs underline underline-offset-2"
                         onClick={() => void retryFailedSync(failure.id)}
                       >
-                        Retry
+                        {t("action.retry")}
                       </button>
                       <button
                         type="button"
                         className="text-xs underline underline-offset-2"
                         onClick={() => void dismissFailedSync(failure.id)}
                       >
-                        Dismiss
+                        {t("action.dismiss")}
                       </button>
                     </span>
                   </AlertDescription>

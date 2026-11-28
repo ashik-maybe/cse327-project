@@ -1,4 +1,7 @@
-import { WarningCircle, WifiSlash } from "@phosphor-icons/react/dist/ssr"
+"use client"
+
+import { WarningCircle, WifiSlash } from "@phosphor-icons/react"
+import { useI18n } from "@/lib/i18n"
 
 type StateProps = {
   title: string
@@ -6,11 +9,12 @@ type StateProps = {
   action?: React.ReactNode
 }
 
-export function LoadingState({ label = "Loading…" }: { label?: string }) {
+export function LoadingState({ label }: { label?: string }) {
+  const { t } = useI18n()
   return (
     <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status" aria-live="polite">
       <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />
-      {label}
+      {label ?? t("states.loading")}
     </div>
   )
 }
@@ -39,10 +43,11 @@ export function ErrorState({ title, description, action }: StateProps) {
 }
 
 export function OfflineBadge() {
+  const { t } = useI18n()
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
       <WifiSlash className="size-3.5" aria-hidden />
-      Offline
+      {t("shell.offline")}
     </span>
   )
 }

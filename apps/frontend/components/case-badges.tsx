@@ -1,4 +1,7 @@
+"use client"
+
 import { cn } from "@/lib/utils"
+import { useI18n, type MessageKey } from "@/lib/i18n"
 
 const STATUS_STYLES: Record<string, string> = {
   new: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300",
@@ -14,21 +17,10 @@ const URGENCY_STYLES: Record<string, string> = {
   critical: "border-destructive/30 bg-destructive/10 text-destructive",
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  new: "New",
-  in_progress: "In progress",
-  referred: "Referred",
-  resolved: "Resolved",
-}
-
-const URGENCY_LABELS: Record<string, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  critical: "Critical",
-}
-
 export function StatusBadge({ status }: { status: string }) {
+  const { t } = useI18n()
+  const key = `status.${status}` as MessageKey
+  const label = STATUS_STYLES[status] ? t(key) : status
   return (
     <span
       className={cn(
@@ -36,12 +28,15 @@ export function StatusBadge({ status }: { status: string }) {
         STATUS_STYLES[status] ?? STATUS_STYLES.new
       )}
     >
-      {STATUS_LABELS[status] ?? status}
+      {label}
     </span>
   )
 }
 
 export function UrgencyBadge({ urgency }: { urgency: string }) {
+  const { t } = useI18n()
+  const key = `urgency.${urgency}` as MessageKey
+  const label = URGENCY_STYLES[urgency] ? t(key) : urgency
   return (
     <span
       className={cn(
@@ -49,12 +44,14 @@ export function UrgencyBadge({ urgency }: { urgency: string }) {
         URGENCY_STYLES[urgency] ?? URGENCY_STYLES.low
       )}
     >
-      {URGENCY_LABELS[urgency] ?? urgency}
+      {label}
     </span>
   )
 }
 
 export function CategoryLabel({ category }: { category: string }) {
-  const label = category === "wash" ? "WASH" : category.charAt(0).toUpperCase() + category.slice(1)
+  const { t } = useI18n()
+  const key = `category.${category}` as MessageKey
+  const label = category === "wash" ? t("category.wash") : (["shelter","protection","food","health","other"].includes(category) ? t(key) : category.charAt(0).toUpperCase() + category.slice(1))
   return <span className="text-xs font-medium text-muted-foreground">{label}</span>
 }

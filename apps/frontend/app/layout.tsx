@@ -1,3 +1,4 @@
+import type { Metadata, Viewport } from "next"
 import { Geist_Mono, IBM_Plex_Sans, Source_Sans_3 } from "next/font/google"
 
 import "./globals.css"
@@ -5,6 +6,16 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Providers } from "@/lib/providers"
 import { I18nProvider } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+
+export const metadata: Metadata = {
+  title: "CampBridge",
+  description: "CampBridge field coordination app",
+  manifest: "/manifest.webmanifest",
+}
+
+export const viewport: Viewport = {
+  themeColor: "#0f766e",
+}
 
 const sourceSans3Heading = Source_Sans_3({subsets:['latin'],variable:'--font-heading'});
 
