@@ -30,6 +30,8 @@ export type DashboardSummary =
       staleCaseCount: number;
       assignedToMeCount: number;
       recentCaseCount: number;
+      overdueContactCount: number;
+      assignedToMeUnresolvedCount: number;
     }
   | {
       role: "team_lead";
@@ -37,7 +39,21 @@ export type DashboardSummary =
       staleCaseCount: number;
       unassignedCount: number;
       recentSafetyCount: number;
+      overdueContactCount: number;
+      assignedToMeCount: number;
+      assignedToMeUnresolvedCount: number;
     };
+
+export type CaseEventRecord = {
+  id: string;
+  caseId: string;
+  actorUserId?: string | null;
+  actorName?: string | null;
+  type: string;
+  message?: string | null;
+  details?: unknown;
+  createdAt: string;
+};
 
 export type ServicePointRecord = {
   id: string;

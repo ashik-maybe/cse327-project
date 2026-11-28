@@ -30,7 +30,8 @@ function formatDate(value?: string) {
   )
 }
 
-function CaseRow({ item }: { item: CaseRecord }) {
+function CaseRow({ item, now }: { item: CaseRecord; now: number }) {
+  const overdue = item.nextContactAt ? new Date(item.nextContactAt).getTime() < now && item.status !== "resolved" : false
   return (
     <li>
       <Link
@@ -49,6 +50,7 @@ function CaseRow({ item }: { item: CaseRecord }) {
                 </span>
               ) : null}
               {item.createdAt ? <span className="text-xs text-muted-foreground">{formatDate(item.createdAt)}</span> : null}
+              {overdue ? <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Overdue contact</span> : null}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -64,10 +66,14 @@ function CaseRow({ item }: { item: CaseRecord }) {
 export default function CasesPage() {
   const { user } = useAuth()
   const searchParams = useSearchParams()
+  const [now] = useState(() => Date.now())
   const [q, setQ] = useState(() => searchParams.get("q") ?? "")
   const [status, setStatus] = useState<string>(() => searchParams.get("status") ?? "all")
   const [urgency, setUrgency] = useState<string>(() => searchParams.get("urgency") ?? "all")
   const [category, setCategory] = useState<string>(() => searchParams.get("category") ?? "all")
+  const [assignedTo, setAssignedTo] = useState<string>(() => searchParams.get("assignedTo") ?? "all")
+  const [overdue, setOverdue] = useState<boolean>(() => searchParams.get("overdue") === "true")
+  const [stale, setStale] = useState<boolean>(() => searchParams.get("stale") === "true")
   const [page, setPage] = useState(1)
   const pendingCount = usePendingCount(user?.id)
 
@@ -75,7 +81,7 @@ export default function CasesPage() {
   const scope = user?.role === "team_lead" ? "team" : "mine"
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ["cases", { q: deferredQ, status, urgency, category, page, scope }],
+    queryKey: ["cases", { q: deferredQ, status, urgency, category, assignedTo, overdue, stale, page, scope }],
     queryFn: () =>
       casesApi.list({
         scope,
@@ -83,6 +89,9 @@ export default function CasesPage() {
         status: status === "all" ? undefined : status,
         urgency: urgency === "all" ? undefined : urgency,
         category: category === "all" ? undefined : category,
+        assignedTo: assignedTo === "all" ? undefined : assignedTo,
+        overdue: overdue || undefined,
+        stale: stale || undefined,
         page,
         limit: PAGE_SIZE,
       }),
@@ -197,6 +206,18 @@ export default function CasesPage() {
         </Select>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant={assignedTo === "me" ? "default" : "outline"} onClick={() => { setAssignedTo((v) => (v === "me" ? "all" : "me")); resetPage() }}>
+          Assigned to me
+        </Button>
+        <Button size="sm" variant={overdue ? "default" : "outline"} onClick={() => { setOverdue((v) => !v); resetPage() }}>
+          Overdue contact
+        </Button>
+        <Button size="sm" variant={stale ? "default" : "outline"} onClick={() => { setStale((v) => !v); resetPage() }}>
+          Stale (72h)
+        </Button>
+      </div>
+
       {isLoading ? <LoadingState label="Loading cases…" /> : null}
 
       {isError ? (
@@ -232,7 +253,7 @@ export default function CasesPage() {
           <CardContent className="p-2">
             <ul className="space-y-2" aria-busy={isFetching}>
               {items.map((item) => (
-                <CaseRow key={item.id} item={item} />
+                <CaseRow key={item.id} item={item} now={now} />
               ))}
             </ul>
           </CardContent>

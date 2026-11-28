@@ -25,6 +25,8 @@ export const cases = pgTable("cases", {
   latitude: doublePrecision("latitude"),
   longitude: doublePrecision("longitude"),
   nextContact: text("next_contact"),
+  nextContactAt: timestamp("next_contact_at", { withTimezone: true }),
+  lastContactedAt: timestamp("last_contacted_at", { withTimezone: true }),
   contactChannel: text("contact_channel", { enum: ["phone", "whatsapp", "other", "none"] }),
   contactValue: text("contact_value"),
   contactConsent: boolean("contact_consent").default(false),
@@ -41,6 +43,16 @@ export const caseNotes = pgTable("case_notes", {
   caseId: uuid("case_id").references(() => cases.id),
   userId: uuid("user_id").references(() => users.id),
   note: text("note").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const caseEvents = pgTable("case_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  caseId: uuid("case_id").references(() => cases.id).notNull(),
+  actorUserId: uuid("actor_user_id").references(() => users.id),
+  type: text("type").notNull(),
+  message: text("message"),
+  details: text("details"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 

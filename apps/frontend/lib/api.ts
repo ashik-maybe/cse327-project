@@ -108,6 +108,8 @@ export type CaseRecord = {
   latitude?: number | null
   longitude?: number | null
   nextContact?: string | null
+  nextContactAt?: string | null
+  lastContactedAt?: string | null
   contactChannel?: "phone" | "whatsapp" | "other" | "none" | null
   contactValue?: string | null
   contactConsent?: boolean | null
@@ -121,8 +123,19 @@ export type CaseRecord = {
   updatedAt?: string
 }
 
+export type CaseEvent = {
+  id: string
+  caseId: string
+  actorUserId?: string | null
+  actorName?: string | null
+  type: string
+  message?: string | null
+  details?: unknown
+  createdAt: string
+}
+
 export const casesApi = {
-  list: (params?: Record<string, string | number | undefined>) => {
+  list: (params?: Record<string, string | number | boolean | undefined>) => {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params ?? {})) {
       if (v !== undefined && v !== "") qs.set(k, String(v))
@@ -136,6 +149,8 @@ export const casesApi = {
     patch<CaseRecord>(`/cases/${id}`, input),
   notes: (id: string) => get<Array<{ note: string; createdAt: string; userName?: string }>>(`/cases/${id}/notes`),
   addNote: (id: string, note: string) => post(`/cases/${id}/notes`, { note }),
+  markContacted: (id: string) => post<CaseRecord>(`/cases/${id}/mark-contacted`),
+  timeline: (id: string) => get<CaseEvent[]>(`/cases/${id}/timeline`),
   possibleDuplicates: (params: { summary?: string; contactValue?: string; latitude?: number; longitude?: number }) => {
     const qs = new URLSearchParams()
     if (params.summary) qs.set("summary", params.summary)

@@ -142,6 +142,14 @@ export default function DashboardPage() {
         </section>
       ) : null}
 
+      {data ? (
+        <Card>
+          <CardContent className="py-4 text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">Handover:</span> {data.assignedToMeUnresolvedCount ?? 0} assigned unresolved · {data.overdueContactCount ?? 0} overdue contact · {data.staleCaseCount ?? 0} stale (72h)
+          </CardContent>
+        </Card>
+      ) : null}
+
       <section aria-label="Case queue" className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold tracking-tight">Case queue</h2>

@@ -1,16 +1,35 @@
 import { dbClient } from "../db/client";
-import { cases, caseNotes, users } from "../db/schema";
-import { and, count, eq, getTableColumns, ilike, or, desc } from "drizzle-orm";
+import { cases, caseNotes, caseEvents, users } from "../db/schema";
+import { and, count, eq, getTableColumns, ilike, or, desc, lt, ne, isNotNull } from "drizzle-orm";
 import type { CreateCaseInput, UpdateCaseInput } from "@campbridge/shared";
 import { AppError } from "../utils/errors";
 
 type User = { id: string; role: string };
+
+const STALE_MS = 72 * 60 * 60 * 1000;
+const staleSince = () => new Date(Date.now() - STALE_MS);
 
 function accessCondition(user: User, scope?: "mine" | "team") {
   if (user.role === "team_lead") {
     return scope === "mine" ? or(eq(cases.createdBy, user.id), eq(cases.assignedTo, user.id)) : undefined;
   }
   return or(eq(cases.createdBy, user.id), eq(cases.assignedTo, user.id));
+}
+
+async function recordCaseEvent(input: {
+  caseId: string;
+  actorUserId: string;
+  type: string;
+  message?: string;
+  details?: unknown;
+}) {
+  await dbClient.insert(caseEvents).values({
+    caseId: input.caseId,
+    actorUserId: input.actorUserId,
+    type: input.type,
+    message: input.message,
+    details: input.details === undefined ? undefined : JSON.stringify(input.details),
+  });
 }
 
 export async function listCases(
@@ -22,12 +41,15 @@ export async function listCases(
     assignedTo?: string;
     createdBy?: string;
     q?: string;
+    overdue?: boolean;
+    stale?: boolean;
     page?: number;
     limit?: number;
   },
   user: User
 ) {
-  const { scope, status, urgency, category, assignedTo, createdBy, q, page = 1, limit = 20 } = filters;
+  const { scope, status, urgency, category, createdBy, q, overdue, stale, page = 1, limit = 20 } = filters;
+  const assignedTo = filters.assignedTo === "me" ? user.id : filters.assignedTo;
   const conditions = [
     accessCondition(user, scope),
     status ? eq(cases.status, status as typeof cases.status.enumValues[number]) : undefined,
@@ -36,6 +58,8 @@ export async function listCases(
     assignedTo ? eq(cases.assignedTo, assignedTo) : undefined,
     createdBy ? eq(cases.createdBy, createdBy) : undefined,
     q ? or(ilike(cases.summary, `%${q}%`), ilike(cases.description, `%${q}%`)) : undefined,
+    overdue ? and(isNotNull(cases.nextContactAt), lt(cases.nextContactAt, new Date()), ne(cases.status, "resolved")) : undefined,
+    stale ? and(lt(cases.updatedAt, staleSince()), ne(cases.status, "resolved")) : undefined,
   ].filter(Boolean);
   const where = conditions.length ? and(...conditions) : undefined;
   const [{ total }] = await dbClient.select({ total: count() }).from(cases).where(where);
@@ -44,7 +68,7 @@ export async function listCases(
     .from(cases)
     .leftJoin(users, eq(cases.assignedTo, users.id))
     .where(where)
-    .orderBy(desc(cases.createdAt))
+    .orderBy(desc(cases.updatedAt))
     .limit(limit)
     .offset((page - 1) * limit);
   return { items, total: Number(total), page, limit };
@@ -62,11 +86,21 @@ export async function createCase(input: CreateCaseInput, userId: string) {
       ...input,
       clientId,
       createdBy: userId,
+      nextContactAt: input.nextContactAt ? new Date(input.nextContactAt) : undefined,
       clientCreatedAt: input.clientCreatedAt ? new Date(input.clientCreatedAt) : undefined,
     })
     .onConflictDoNothing({ target: [cases.createdBy, cases.clientId] })
     .returning();
-  if (caseRecord) return { case: caseRecord, created: true };
+  if (caseRecord) {
+    await recordCaseEvent({
+      caseId: caseRecord.id,
+      actorUserId: userId,
+      type: "case_created",
+      message: "Case created",
+      details: { status: caseRecord.status, urgency: caseRecord.urgency, category: caseRecord.category },
+    });
+    return { case: caseRecord, created: true };
+  }
   // Another request won the race; return the row it inserted.
   const existing = clientId ? await findCaseByClientId(clientId, userId) : null;
   if (!existing) throw new AppError("CASE_CONFLICT");
@@ -98,30 +132,124 @@ export async function getCase(id: string, user: User) {
 
 async function assertAssignableVolunteer(userId: string) {
   const [assignee] = await dbClient
-    .select({ id: users.id, role: users.role })
+    .select({ id: users.id, role: users.role, name: users.name })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   if (!assignee || assignee.role !== "volunteer") throw new Error("INVALID_ASSIGNEE");
+  return assignee;
+}
+
+function diffCaseChanges(before: Record<string, unknown>, after: Record<string, unknown>) {
+  const keys = ["summary", "description", "category", "urgency", "status", "locationName", "nextContact", "nextContactAt", "contactChannel", "contactValue", "contactConsent", "assignedTo"] as const;
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  for (const key of keys) {
+    const b = before[key] instanceof Date ? (before[key] as Date).toISOString() : (before[key] ?? null);
+    const a = after[key] instanceof Date ? (after[key] as Date).toISOString() : (after[key] ?? null);
+    if (b !== a) changes[key] = { from: b, to: a };
+  }
+  return changes;
 }
 
 export async function updateCase(id: string, input: UpdateCaseInput, user: User) {
   const record = await getCase(id, user);
   if (!record) return null;
   if (user.role !== "team_lead" && record.createdBy !== user.id) throw new Error("FORBIDDEN");
+  let assigneeName: string | null | undefined;
   if (input.assignedTo !== undefined) {
     if (user.role !== "team_lead") throw new Error("FORBIDDEN");
-    if (input.assignedTo !== null) await assertAssignableVolunteer(input.assignedTo);
+    if (input.assignedTo !== null) {
+      const assignee = await assertAssignableVolunteer(input.assignedTo);
+      assigneeName = assignee.name;
+    } else {
+      assigneeName = null;
+    }
   }
   const [updated] = await dbClient
     .update(cases)
     .set({
       ...input,
+      nextContactAt:
+        input.nextContactAt === undefined
+          ? undefined
+          : input.nextContactAt === null
+            ? null
+            : new Date(input.nextContactAt),
       updatedAt: new Date(),
     })
     .where(eq(cases.id, id))
     .returning();
   if (!updated) return null;
+
+  const changes = diffCaseChanges(record as unknown as Record<string, unknown>, updated as unknown as Record<string, unknown>);
+  if (changes.status) {
+    await recordCaseEvent({
+      caseId: id,
+      actorUserId: user.id,
+      type: "status_changed",
+      message: `Status changed to ${String(updated.status)}`,
+      details: { from: changes.status.from, to: changes.status.to },
+    });
+  }
+  if (Object.prototype.hasOwnProperty.call(changes, "assignedTo")) {
+    await recordCaseEvent({
+      caseId: id,
+      actorUserId: user.id,
+      type: updated.assignedTo ? "case_assigned" : "case_unassigned",
+      message: updated.assignedTo ? `Assigned to ${assigneeName ?? "volunteer"}` : "Case unassigned",
+      details: { from: changes.assignedTo?.from ?? null, to: changes.assignedTo?.to ?? null, assigneeName: assigneeName ?? null },
+    });
+  }
+  const contactKeys = ["nextContact", "nextContactAt", "contactChannel", "contactValue", "contactConsent"] as const;
+  const contactChanges = Object.fromEntries(contactKeys.filter((k) => changes[k]).map((k) => [k, changes[k]]));
+  if (Object.keys(contactChanges).length > 0) {
+    await recordCaseEvent({
+      caseId: id,
+      actorUserId: user.id,
+      type: "contact_updated",
+      message: "Contact plan updated",
+      details: contactChanges,
+    });
+  }
+  const ignored = new Set(["status", "assignedTo", ...contactKeys]);
+  const fieldChanges = Object.fromEntries(Object.entries(changes).filter(([k]) => !ignored.has(k as never)));
+  if (Object.keys(fieldChanges).length > 0) {
+    await recordCaseEvent({
+      caseId: id,
+      actorUserId: user.id,
+      type: "case_updated",
+      message: "Case details updated",
+      details: fieldChanges,
+    });
+  }
+
+  const [assignee] = updated.assignedTo
+    ? await dbClient.select({ name: users.name }).from(users).where(eq(users.id, updated.assignedTo)).limit(1)
+    : [];
+  return { ...updated, assigneeName: assignee?.name ?? null };
+}
+
+export async function markCaseContacted(id: string, user: User) {
+  const record = await getCase(id, user);
+  if (!record) return null;
+  const now = new Date();
+  const [updated] = await dbClient
+    .update(cases)
+    .set({
+      lastContactedAt: now,
+      nextContactAt: null,
+      updatedAt: now,
+    })
+    .where(eq(cases.id, id))
+    .returning();
+  if (!updated) return null;
+  await recordCaseEvent({
+    caseId: id,
+    actorUserId: user.id,
+    type: "contact_marked",
+    message: "Marked as contacted",
+    details: { lastContactedAt: now.toISOString(), clearedNextContactAt: record.nextContactAt?.toISOString() ?? null },
+  });
   const [assignee] = updated.assignedTo
     ? await dbClient.select({ name: users.name }).from(users).where(eq(users.id, updated.assignedTo)).limit(1)
     : [];
@@ -132,6 +260,13 @@ export async function addCaseNote(caseId: string, user: User, note: string) {
   const record = await getCase(caseId, user);
   if (!record) throw new AppError("NOT_FOUND");
   const [noteRecord] = await dbClient.insert(caseNotes).values({ caseId, userId: user.id, note }).returning();
+  await recordCaseEvent({
+    caseId,
+    actorUserId: user.id,
+    type: "note_added",
+    message: "Note added",
+    details: { noteId: noteRecord?.id ?? null },
+  });
   return noteRecord;
 }
 
@@ -144,6 +279,38 @@ export async function listCaseNotes(caseId: string, user: User) {
     .leftJoin(users, eq(caseNotes.userId, users.id))
     .where(eq(caseNotes.caseId, caseId))
     .orderBy(desc(caseNotes.createdAt));
+}
+
+export async function listCaseTimeline(caseId: string, user: User) {
+  const record = await getCase(caseId, user);
+  if (!record) throw new AppError("NOT_FOUND");
+  const rows = await dbClient
+    .select({
+      id: caseEvents.id,
+      caseId: caseEvents.caseId,
+      actorUserId: caseEvents.actorUserId,
+      actorName: users.name,
+      type: caseEvents.type,
+      message: caseEvents.message,
+      details: caseEvents.details,
+      createdAt: caseEvents.createdAt,
+    })
+    .from(caseEvents)
+    .leftJoin(users, eq(caseEvents.actorUserId, users.id))
+    .where(eq(caseEvents.caseId, caseId))
+    .orderBy(desc(caseEvents.createdAt));
+  return rows.map((row) => ({
+    ...row,
+    details: row.details ? safeParseJson(row.details) : null,
+  }));
+}
+
+function safeParseJson(value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
 }
 
 function normalizeText(value: string): string {
@@ -208,6 +375,7 @@ export async function findPossibleDuplicateCases(
       longitude: cases.longitude,
       contactValue: cases.contactValue,
       nextContact: cases.nextContact,
+      nextContactAt: cases.nextContactAt,
       createdAt: cases.createdAt,
     })
     .from(cases)

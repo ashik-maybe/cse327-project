@@ -2,7 +2,7 @@ import { Elysia, t } from "elysia";
 import { authContext } from "../middleware/auth";
 import { z } from "zod";
 import { createCaseSchema, updateCaseSchema } from "@campbridge/shared";
-import { addCaseNote, createCase, findPossibleDuplicateCases, getCase, listCaseNotes, listCases, updateCase } from "../services/case.service";
+import { addCaseNote, createCase, findPossibleDuplicateCases, getCase, listCaseNotes, listCaseTimeline, listCases, markCaseContacted, updateCase } from "../services/case.service";
 import { requireUser } from "../middleware/role";
 
 const caseQuerySchema = z.object({
@@ -10,9 +10,11 @@ const caseQuerySchema = z.object({
   status: z.enum(["new", "in_progress", "referred", "resolved"]).optional(),
   urgency: z.enum(["low", "medium", "high", "critical"]).optional(),
   category: z.enum(["shelter", "protection", "food", "wash", "health", "other"]).optional(),
-  assignedTo: z.string().uuid().optional(),
+  assignedTo: z.union([z.literal("me"), z.string().uuid()]).optional(),
   createdBy: z.string().uuid().optional(),
   q: z.string().max(200).optional(),
+  overdue: z.coerce.boolean().optional(),
+  stale: z.coerce.boolean().optional(),
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
@@ -26,6 +28,8 @@ const caseQueryT = t.Object({
   assignedTo: t.Optional(t.String()),
   createdBy: t.Optional(t.String()),
   q: t.Optional(t.String()),
+  overdue: t.Optional(t.String()),
+  stale: t.Optional(t.String()),
   page: t.Optional(t.Numeric()),
   limit: t.Optional(t.Numeric()),
 });
@@ -41,6 +45,7 @@ const createCaseT = t.Object({
   latitude: t.Optional(t.Numeric()),
   longitude: t.Optional(t.Numeric()),
   nextContact: t.Optional(t.String()),
+  nextContactAt: t.Optional(t.String()),
   contactChannel: t.Optional(t.String()),
   contactValue: t.Optional(t.String()),
   contactConsent: t.Optional(t.Boolean()),
@@ -60,6 +65,7 @@ const updateCaseT = t.Object({
   latitude: t.Optional(t.Numeric()),
   longitude: t.Optional(t.Numeric()),
   nextContact: t.Optional(t.String()),
+  nextContactAt: t.Optional(t.Nullable(t.String())),
   contactChannel: t.Optional(t.String()),
   contactValue: t.Optional(t.String()),
   contactConsent: t.Optional(t.Boolean()),
@@ -111,6 +117,19 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" }).use(authContext)
     }
     return updated;
   }, { body: updateCaseT })
+  .post("/:id/mark-contacted", async ({ params, user, set }) => {
+    const { id } = caseParamsSchema.parse(params);
+    const updated = await markCaseContacted(id, requireUser(user));
+    if (!updated) {
+      set.status = 404;
+      return { error: { message: "Case not found", code: "NOT_FOUND" } };
+    }
+    return updated;
+  })
+  .get("/:id/timeline", ({ params, user }) => {
+    const { id } = caseParamsSchema.parse(params);
+    return listCaseTimeline(id, requireUser(user));
+  })
   .post("/:id/notes", ({ body, params, user }) => {
     const { id } = caseParamsSchema.parse(params);
     return addCaseNote(id, requireUser(user), body.note);

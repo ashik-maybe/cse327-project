@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, MapPin, User, Clock, PaperPlaneTilt, ChatCircleText, Sparkle } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
@@ -52,6 +53,11 @@ export default function CaseDetailPage() {
   const notesQuery = useQuery({
     queryKey: ["cases", id, "notes"],
     queryFn: () => casesApi.notes(id),
+  })
+
+  const timelineQuery = useQuery({
+    queryKey: ["cases", id, "timeline"],
+    queryFn: () => casesApi.timeline(id),
   })
 
   const volunteersQuery = useQuery({
@@ -144,6 +150,15 @@ export default function CaseDetailPage() {
 
   const followUpMutation = useMutation({
     mutationFn: (input: { summary: string; category: string }) => aiApi.followUp(input),
+  })
+
+  const markContactedMutation = useMutation({
+    mutationFn: () => casesApi.markContacted(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["cases", id] })
+      void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+    },
   })
 
   if (caseQuery.isLoading) {
@@ -242,6 +257,7 @@ export default function CaseDetailPage() {
                 </span>
               </Field>
               <Field label="Next contact">{item.nextContact || "Not specified"}</Field>
+              <Field label="Next contact due">{item.nextContactAt ? formatDateTime(item.nextContactAt) : "Not set"}</Field>
               <Field label="Contact channel">{item.contactChannel && item.contactChannel !== "none" ? item.contactChannel : "Not specified"}</Field>
               <Field label="Contact value">{item.contactConsent && item.contactValue ? item.contactValue : item.contactValue ? "Hidden (no consent)" : "Not specified"}</Field>
               <Field label="Source">{item.source === "voice" ? "Voice intake" : "Manual entry"}</Field>
@@ -307,6 +323,22 @@ export default function CaseDetailPage() {
                 ) : null}
               </div>
             ) : null}
+            <div className="space-y-2">
+              <Label>Contact follow-up</Label>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={markContactedMutation.isPending}
+                onClick={() => markContactedMutation.mutate()}
+              >
+                {markContactedMutation.isPending ? "Saving…" : "Mark contacted"}
+              </Button>
+              {markContactedMutation.isError ? (
+                <p className="text-xs text-destructive" role="alert">Could not mark as contacted.</p>
+              ) : null}
+            </div>
+
             {item.latitude != null && item.longitude != null ? (
               <p className="text-xs text-muted-foreground">
                 Coordinates {item.latitude.toFixed(4)}, {item.longitude.toFixed(4)}
@@ -414,6 +446,29 @@ export default function CaseDetailPage() {
                 <p className="text-sm whitespace-pre-wrap">{entry.note}</p>
                 <p className="mt-2 text-xs text-muted-foreground">
                   {entry.userName ?? "Teammate"} · {formatDateTime(entry.createdAt)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Timeline</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {timelineQuery.isLoading ? <LoadingState label="Loading timeline…" /> : null}
+          {timelineQuery.isError ? <ErrorState title="Could not load timeline" description="Try again in a moment." /> : null}
+          {!timelineQuery.isLoading && !timelineQuery.isError && (timelineQuery.data?.length ?? 0) === 0 ? (
+            <EmptyState title="No timeline yet" description="Case activity will appear here." />
+          ) : null}
+          <ul className="space-y-2">
+            {timelineQuery.data?.map((event) => (
+              <li key={event.id} className="rounded-lg border p-3">
+                <p className="text-sm font-medium">{event.message || event.type}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {event.actorName ?? "System"} · {formatDateTime(event.createdAt)}
                 </p>
               </li>
             ))}

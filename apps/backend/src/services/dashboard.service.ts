@@ -1,4 +1,4 @@
-import { and, count, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
+import { and, count, eq, gt, isNull, lt, ne, or, isNotNull } from "drizzle-orm";
 import { dbClient } from "../db/client";
 import { cases, safetyReports } from "../db/schema";
 
@@ -24,6 +24,14 @@ export async function getDashboardSummary(user: { id: string; role: string }) {
     .select({ total: count() })
     .from(cases)
     .where(and(visibility, lt(cases.updatedAt, staleSince()), ne(cases.status, "resolved")));
+  const overdueContact = await dbClient
+    .select({ total: count() })
+    .from(cases)
+    .where(and(visibility, isNotNull(cases.nextContactAt), lt(cases.nextContactAt, new Date()), ne(cases.status, "resolved")));
+  const assignedToMeUnresolved = await dbClient
+    .select({ total: count() })
+    .from(cases)
+    .where(and(eq(cases.assignedTo, user.id), ne(cases.status, "resolved")));
 
   if (user.role === "team_lead") {
     const unassigned = await dbClient
@@ -40,6 +48,9 @@ export async function getDashboardSummary(user: { id: string; role: string }) {
       staleCaseCount: Number(stale[0]?.total ?? 0),
       unassignedCount: Number(unassigned[0]?.total ?? 0),
       recentSafetyCount: Number(recentSafety[0]?.total ?? 0),
+      overdueContactCount: Number(overdueContact[0]?.total ?? 0),
+      assignedToMeCount: Number(assignedToMeUnresolved[0]?.total ?? 0),
+      assignedToMeUnresolvedCount: Number(assignedToMeUnresolved[0]?.total ?? 0),
     };
   }
 
@@ -54,5 +65,7 @@ export async function getDashboardSummary(user: { id: string; role: string }) {
     staleCaseCount: Number(stale[0]?.total ?? 0),
     assignedToMeCount: Number(assigned[0]?.total ?? 0),
     recentCaseCount: Number(recent[0]?.total ?? 0),
+    overdueContactCount: Number(overdueContact[0]?.total ?? 0),
+    assignedToMeUnresolvedCount: Number(assignedToMeUnresolved[0]?.total ?? 0),
   };
 }
