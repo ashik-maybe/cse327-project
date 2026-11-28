@@ -12,6 +12,7 @@ import { DesktopNav, MobileNav } from "@/components/app-nav"
 import { useAuth } from "@/lib/auth"
 import { authApi } from "@/lib/api"
 import { usePendingCount, purgePending, useSyncFailures, dismissFailedSync, retryFailedSync } from "@/lib/offline"
+import { useI18n } from "@/lib/i18n"
 
 function subscribeOnlineStatus(callback: () => void) {
   window.addEventListener("online", callback)
@@ -30,17 +31,15 @@ function getOnlineServerSnapshot() {
   return true
 }
 
-function roleLabel(role: string) {
-  return role === "team_lead" ? "Team Lead" : "Volunteer"
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth()
   const router = useRouter()
   const queryClient = useQueryClient()
+  const { t } = useI18n()
   const isOnline = useSyncExternalStore(subscribeOnlineStatus, getOnlineSnapshot, getOnlineServerSnapshot)
   const pendingCount = usePendingCount(user?.id)
   const syncFailures = useSyncFailures(user?.id)
+  const roleLabel = (role: string) => (role === "team_lead" ? t("role.team_lead") : t("role.volunteer"))
 
   useEffect(() => {
     if (!isLoading && !user) router.replace("/login")
@@ -58,7 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (isLoading) {
     return (
       <div className="flex min-h-svh items-center justify-center">
-        <LoadingState label="Checking session…" />
+        <LoadingState label={t("shell.checking_session")} />
       </div>
     )
   }
@@ -66,7 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (!user) {
     return (
       <div className="flex min-h-svh items-center justify-center">
-        <LoadingState label="Redirecting to sign in…" />
+        <LoadingState label={t("shell.redirecting_sign_in")} />
       </div>
     )
   }
@@ -99,7 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
                 title="Cases queued offline — they sync when you are back online"
               >
-                {pendingCount} pending
+                {pendingCount} {t("shell.pending")}
               </span>
             ) : null}
             <span className="mr-1 hidden rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground sm:inline">
@@ -109,7 +108,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Sign out"
+              aria-label={t("action.sign_out")}
               onClick={() => logout.mutate()}
               disabled={logout.isPending}
             >

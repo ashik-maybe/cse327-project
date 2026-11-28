@@ -260,8 +260,12 @@ export const servicePointsApi = {
   remove: (id: string) => del<ServicePointRecord[]>(`/service-points/${id}`),
 }
 
+export type ManagedUser = { id: string; name: string; email: string; role: "volunteer" | "team_lead"; createdAt?: string }
+
 export const usersApi = {
   volunteers: () => get<Array<{ id: string; name: string }>>("/users/volunteers"),
+  list: () => get<ManagedUser[]>("/users"),
+  updateRole: (id: string, role: "volunteer" | "team_lead") => patch<ManagedUser>(`/users/${id}/role`, { role }),
 }
 
 export type { DashboardSummary, SafetyRecord, ServicePointRecord } from "@campbridge/shared"

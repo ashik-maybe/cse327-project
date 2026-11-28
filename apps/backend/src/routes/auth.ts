@@ -18,6 +18,7 @@ export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
     "/register",
     async ({ body }) => {
       const input = registerSchema.parse(body);
+      // Role escalation is not allowed via public registration.
       return register({ ...input, role: "volunteer" });
     },
     {
@@ -26,7 +27,6 @@ export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
         name: t.String(),
         email: t.String(),
         password: t.String(),
-        role: t.Optional(t.Union([t.Literal("volunteer"), t.Literal("team_lead")])),
       }),
     }
   )

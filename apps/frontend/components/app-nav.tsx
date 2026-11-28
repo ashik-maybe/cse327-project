@@ -10,14 +10,15 @@ import {
   GearSix,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { useI18n, type MessageKey } from "@/lib/i18n"
 
 export const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: SquaresFour },
-  { href: "/cases", label: "Cases", icon: FolderOpen },
-  { href: "/safety", label: "Safety", icon: ShieldWarning },
-  { href: "/map", label: "Map", icon: MapTrifold },
-  { href: "/settings", label: "Settings", icon: GearSix },
-] as const
+  { href: "/dashboard", labelKey: "nav.dashboard", icon: SquaresFour },
+  { href: "/cases", labelKey: "nav.cases", icon: FolderOpen },
+  { href: "/safety", labelKey: "nav.safety", icon: ShieldWarning },
+  { href: "/map", labelKey: "nav.map", icon: MapTrifold },
+  { href: "/settings", labelKey: "nav.settings", icon: GearSix },
+] as const satisfies ReadonlyArray<{ href: string; labelKey: MessageKey; icon: typeof SquaresFour }>
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`)
@@ -25,9 +26,10 @@ function isActive(pathname: string, href: string) {
 
 export function DesktopNav() {
   const pathname = usePathname()
+  const { t } = useI18n()
   return (
     <nav aria-label="Primary" className="flex flex-col gap-1">
-      {navItems.map(({ href, label, icon: Icon }) => {
+      {navItems.map(({ href, labelKey, icon: Icon }) => {
         const active = isActive(pathname, href)
         return (
           <Link
@@ -42,7 +44,7 @@ export function DesktopNav() {
             )}
           >
             <Icon className="size-5 shrink-0" aria-hidden />
-            {label}
+            {t(labelKey)}
           </Link>
         )
       })}
@@ -52,13 +54,14 @@ export function DesktopNav() {
 
 export function MobileNav() {
   const pathname = usePathname()
+  const { t } = useI18n()
   return (
     <nav
       aria-label="Primary"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
       <ul className="mx-auto flex max-w-lg items-stretch justify-between px-2">
-        {navItems.map(({ href, label, icon: Icon }) => {
+        {navItems.map(({ href, labelKey, icon: Icon }) => {
           const active = isActive(pathname, href)
           return (
             <li key={href} className="flex-1">
@@ -71,7 +74,7 @@ export function MobileNav() {
                 )}
               >
                 <Icon className="size-5" aria-hidden />
-                {label}
+                {t(labelKey)}
               </Link>
             </li>
           )
