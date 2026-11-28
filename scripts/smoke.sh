@@ -64,8 +64,9 @@ curl -sf -c /tmp/campbridge-smoke.jar -X POST http://localhost:4099/api/auth/log
 	-H 'content-type: application/json' \
 	-d '{"email":"volunteer@campbridge.local","password":"demo1234"}' >/dev/null
 curl -sf -b /tmp/campbridge-smoke.jar http://localhost:4099/api/cases >/dev/null
+curl -sf -b /tmp/campbridge-smoke.jar http://localhost:4099/api/cases/export >/dev/null
 curl -sf -b /tmp/campbridge-smoke.jar http://localhost:4099/api/safety >/dev/null
 curl -sf -b /tmp/campbridge-smoke.jar -X POST http://localhost:4099/api/ai/case-intake \
 	-H 'content-type: application/json' -d '{"sampleId":"sample-1"}' >/dev/null
 
-echo "smoke: health, login, cases, safety and AI endpoints passed"
+echo "smoke: health, login, cases, export, safety and AI endpoints passed"
