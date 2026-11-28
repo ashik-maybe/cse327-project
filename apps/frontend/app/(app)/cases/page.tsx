@@ -127,20 +127,41 @@ export default function CasesPage() {
           <Button
             variant="outline"
             onClick={() => {
-              const params = new URLSearchParams()
-              params.set("scope", scope)
-              if (deferredQ) params.set("q", deferredQ)
-              if (status !== "all") params.set("status", status)
-              if (urgency !== "all") params.set("urgency", urgency)
-              if (category !== "all") params.set("category", category)
-              if (assignedTo !== "all") params.set("assignedTo", assignedTo)
-              if (overdue) params.set("overdue", "true")
-              if (stale) params.set("stale", "true")
-              window.open(`/api/cases/export?${params.toString()}`, "_blank", "noopener,noreferrer")
+              const params = {
+                scope,
+                q: deferredQ || undefined,
+                status: status === "all" ? undefined : status,
+                urgency: urgency === "all" ? undefined : urgency,
+                category: category === "all" ? undefined : category,
+                assignedTo: assignedTo === "all" ? undefined : assignedTo,
+                overdue: overdue || undefined,
+                stale: stale || undefined,
+              }
+              window.open(casesApi.exportUrl(params, "redacted"), "_blank", "noopener,noreferrer")
             }}
           >
-            Export CSV
+            Export CSV (redacted)
           </Button>
+          {user?.role === "team_lead" ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                const params = {
+                  scope,
+                  q: deferredQ || undefined,
+                  status: status === "all" ? undefined : status,
+                  urgency: urgency === "all" ? undefined : urgency,
+                  category: category === "all" ? undefined : category,
+                  assignedTo: assignedTo === "all" ? undefined : assignedTo,
+                  overdue: overdue || undefined,
+                  stale: stale || undefined,
+                }
+                window.open(casesApi.exportUrl(params, "full"), "_blank", "noopener,noreferrer")
+              }}
+            >
+              Export full CSV (sensitive)
+            </Button>
+          ) : null}
           <Button render={<Link href="/cases/new" />}>
             <Plus data-icon="inline-start" aria-hidden />
             New case

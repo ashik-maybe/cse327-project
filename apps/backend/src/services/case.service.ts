@@ -402,19 +402,27 @@ function csvEscape(value: unknown) {
   return s;
 }
 
-export async function exportCasesCsv(filters: {
-  scope?: "mine" | "team";
-  status?: string;
-  urgency?: string;
-  category?: string;
-  assignedTo?: string;
-  createdBy?: string;
-  q?: string;
-  overdue?: boolean;
-  stale?: boolean;
-}, user: User) {
-  const { scope, status, urgency, category, assignedTo, createdBy, q, overdue, stale } = filters;
-  const assignedToResolved = assignedTo === "me" ? user.id : assignedTo;
+export type CaseExportMode = "redacted" | "full";
+
+export async function exportCasesCsv(
+  filters: {
+    scope?: "mine" | "team";
+    status?: string;
+    urgency?: string;
+    category?: string;
+    assignedTo?: string;
+    createdBy?: string;
+    q?: string;
+    overdue?: boolean;
+    stale?: boolean;
+  },
+  user: User,
+  mode: CaseExportMode = "redacted",
+) {
+  if (mode === "full" && user.role !== "team_lead") throw new AppError("FORBIDDEN");
+
+  const { scope, status, urgency, category, createdBy, q, overdue, stale } = filters;
+  const assignedToResolved = filters.assignedTo === "me" ? user.id : filters.assignedTo;
   const where = and(
     accessCondition(user, scope),
     status ? eq(cases.status, status as any) : undefined,
@@ -437,10 +445,22 @@ export async function exportCasesCsv(filters: {
     .orderBy(desc(cases.updatedAt))
     .limit(5000);
 
-  const header = ["id","summary","category","urgency","status","locationName","latitude","longitude","nextContact","nextContactAt","lastContactedAt","assigneeName","assignedTo","createdBy","createdAt","updatedAt","source","aiAssisted"];
+  // Redacted export is PII-safe: no free text/contact/location-precise fields.
+  const header =
+    mode === "full"
+      ? ["id", "summary", "description", "category", "urgency", "status", "locationName", "latitude", "longitude", "nextContact", "nextContactAt", "lastContactedAt", "contactChannel", "contactValue", "contactConsent", "assigneeName", "assignedTo", "createdBy", "createdAt", "updatedAt", "source", "aiAssisted"]
+      : ["id", "category", "urgency", "status", "assigneeName", "assignedTo", "createdBy", "createdAt", "updatedAt", "source", "aiAssisted"];
+
   const lines = [header.join(",")];
   for (const row of rows) {
-    lines.push(header.map((key) => csvEscape((row as Record<string, unknown>)[key])).join(","));
+    lines.push(
+      header
+        .map((key) => {
+          if (mode === "redacted") return csvEscape((row as Record<string, unknown>)[key]);
+          return csvEscape((row as Record<string, unknown>)[key]);
+        })
+        .join(","),
+    );
   }
-  return lines.join("\n") + "\n";
+  return { csv: lines.join("\n") + "\n", count: rows.length, mode };
 }

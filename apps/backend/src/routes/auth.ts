@@ -7,11 +7,16 @@ import { getAuthenticatedUser } from "../middleware/auth";
 import { requireUser } from "../middleware/role";
 import { env } from "../env";
 import { authRateLimit } from "../plugins/rate-limit";
+import { clearOwnMustResetPassword } from "../services/user.service";
+import { writeAuditLog } from "../services/audit.service";
+import { z } from "zod";
 
 function sessionCookie(value: string, maxAgeSeconds: number) {
   const secure = env.nodeEnv === "production" ? "; Secure" : "";
   return `${env.authCookieName}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
 }
+
+const resetPasswordSchema = z.object({ password: z.string().min(8).max(200) });
 
 export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
   .post(
@@ -49,7 +54,27 @@ export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
     set.headers["Set-Cookie"] = sessionCookie("", 0);
     return { ok: true };
   })
+  .post(
+    "/reset-password",
+    async ({ body, user }) => {
+      const current = requireUser(user);
+      const { password } = resetPasswordSchema.parse(body);
+      const updated = await clearOwnMustResetPassword(current.id, password);
+      if (!updated) {
+        return { ok: false };
+      }
+      await writeAuditLog({
+        actorUserId: current.id,
+        action: "user.password_reset_completed",
+        targetType: "user",
+        targetId: current.id,
+        details: { self: true },
+      });
+      return { ok: true };
+    },
+    { body: t.Object({ password: t.String({ minLength: 8, maxLength: 200 }) }) },
+  )
   .get("/me", async ({ cookie }) => {
     const current = await getAuthenticatedUser(cookieValue(cookie?.[env.authCookieName]));
-    return { user: current ? { id: current.id, name: current.name, email: current.email, role: current.role } : null };
+    return { user: current ? { id: current.id, name: current.name, email: current.email, role: current.role, mustResetPassword: current.mustResetPassword } : null };
   });

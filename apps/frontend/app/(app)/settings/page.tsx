@@ -3,24 +3,39 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/lib/auth"
 import { useI18n } from "@/lib/i18n"
-import { usersApi, type ManagedUser } from "@/lib/api"
+import { auditLogsApi, authApi, usersApi, type ManagedUser } from "@/lib/api"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ErrorState, LoadingState } from "@/components/states"
 import { useState } from "react"
 
+function formatDate(value?: string) {
+  if (!value) return ""
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(value))
+}
+
 export default function SettingsPage() {
-  const { user, isLoading } = useAuth()
+  const { user, isLoading, refresh } = useAuth()
   const { locale, setLocale, t } = useI18n()
   const queryClient = useQueryClient()
   const isLead = user?.role === "team_lead"
   const [draftRoles, setDraftRoles] = useState<Record<string, ManagedUser["role"]>>({})
+  const [newPassword, setNewPassword] = useState("")
+  const [passwordMessage, setPasswordMessage] = useState<string | null>(null)
 
   const usersQuery = useQuery({
     queryKey: ["users", "admin"],
     queryFn: usersApi.list,
+    enabled: isLead,
+  })
+
+  const auditQuery = useQuery({
+    queryKey: ["audit-logs"],
+    queryFn: () => auditLogsApi.list(50),
     enabled: isLead,
   })
 
@@ -29,8 +44,82 @@ export default function SettingsPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["users"] })
       void queryClient.invalidateQueries({ queryKey: ["auth", "me"] })
+      void queryClient.invalidateQueries({ queryKey: ["audit-logs"] })
     },
   })
+
+  const disableMutation = useMutation({
+    mutationFn: ({ id, disabled }: { id: string; disabled: boolean }) => usersApi.setDisabled(id, disabled),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["users"] })
+      void queryClient.invalidateQueries({ queryKey: ["audit-logs"] })
+    },
+  })
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: ({ id, password }: { id: string; password: string }) => usersApi.resetPassword(id, password),
+    onSuccess: async (_data, variables) => {
+      if (variables.id === user?.id) {
+        await handleSessionInvalidation(true)
+        return
+      }
+      void queryClient.invalidateQueries({ queryKey: ["users"] })
+      void queryClient.invalidateQueries({ queryKey: ["audit-logs"] })
+    },
+  })
+
+  async function handleSessionInvalidation(self: boolean) {
+    if (!self) return
+    await authApi.logout().catch(() => undefined)
+    await queryClient.invalidateQueries({ queryKey: ["auth", "me"] })
+    window.location.href = "/login"
+  }
+
+  const revokeSessionsMutation = useMutation({
+    mutationFn: (id: string) => usersApi.revokeSessions(id),
+    onSuccess: async (data) => {
+      if (data.self) {
+        await handleSessionInvalidation(true)
+        return
+      }
+      void queryClient.invalidateQueries({ queryKey: ["users"] })
+      void queryClient.invalidateQueries({ queryKey: ["audit-logs"] })
+    },
+  })
+
+  const revokeAllMutation = useMutation({
+    mutationFn: () => usersApi.revokeAllSessions(),
+    onSuccess: async (data) => {
+      if (data.selfIncluded) {
+        await handleSessionInvalidation(true)
+        return
+      }
+      void queryClient.invalidateQueries({ queryKey: ["users"] })
+      void queryClient.invalidateQueries({ queryKey: ["audit-logs"] })
+    },
+  })
+
+  const selfResetMutation = useMutation({
+    mutationFn: (password: string) => authApi.resetPassword(password),
+    onSuccess: async () => {
+      setNewPassword("")
+      setPasswordMessage("Password updated.")
+      await refresh()
+    },
+    onError: (err) => {
+      setPasswordMessage(err instanceof Error ? err.message : "Could not update password.")
+    },
+  })
+
+  async function handleAdminResetPassword(target: ManagedUser) {
+    const password = window.prompt(`Set a temporary password for ${target.name} (min 8 chars). They will be required to reset it.`)
+    if (!password) return
+    if (password.length < 8) {
+      window.alert("Password must be at least 8 characters.")
+      return
+    }
+    resetPasswordMutation.mutate({ id: target.id, password })
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -56,6 +145,48 @@ export default function SettingsPage() {
             <span className="text-muted-foreground">{t("settings.role")}: </span>
             {user?.role === "team_lead" ? t("role.team_lead") : t("role.volunteer")}
           </p>
+          {user?.mustResetPassword ? (
+            <p className="text-amber-700 dark:text-amber-300">Password reset required. Set a new password below.</p>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Password</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            {user?.mustResetPassword ? "Your account requires a password reset before continuing normal use." : "Set a new password for your account."}
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="new-password">New password</Label>
+            <Input
+              id="new-password"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="At least 8 characters"
+              autoComplete="new-password"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={() => {
+                setPasswordMessage(null)
+                if (newPassword.length < 8) {
+                  setPasswordMessage("Password must be at least 8 characters.")
+                  return
+                }
+                selfResetMutation.mutate(newPassword)
+              }}
+              disabled={selfResetMutation.isPending}
+            >
+              {selfResetMutation.isPending ? "Saving..." : "Update password"}
+            </Button>
+            {passwordMessage ? <p className="text-sm text-muted-foreground" role="status">{passwordMessage}</p> : null}
+          </div>
         </CardContent>
       </Card>
 
@@ -89,6 +220,20 @@ export default function SettingsPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-sm text-muted-foreground">{t("settings.admin_roles_help")}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={revokeAllMutation.isPending}
+                onClick={() => {
+                  if (!window.confirm("Revoke sessions for all users, including your current session? Everyone will need to log in again.")) return
+                  revokeAllMutation.mutate()
+                }}
+              >
+                {revokeAllMutation.isPending ? "Revoking..." : "Revoke all sessions"}
+              </Button>
+            </div>
+            {revokeAllMutation.isError ? <p className="text-sm text-destructive" role="alert">{revokeAllMutation.error instanceof Error ? revokeAllMutation.error.message : "Could not revoke sessions."}</p> : null}
             {usersQuery.isLoading ? <LoadingState label={t("common.loading")} /> : null}
             {usersQuery.isError ? <ErrorState title="Could not load users" description="Try again." action={<Button size="sm" variant="outline" onClick={() => void usersQuery.refetch()}>Retry</Button>} /> : null}
             <ul className="space-y-2">
@@ -97,28 +242,64 @@ export default function SettingsPage() {
                 const dirty = value !== u.role
                 const isSelf = u.id === user?.id
                 return (
-                  <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{u.name}{isSelf ? " (you)" : ""}</p>
-                      <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                  <li key={u.id} className="space-y-3 rounded-md border p-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{u.name}{isSelf ? " (you)" : ""}</p>
+                        <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+                        <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
+                          {u.isDisabled ? <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">Disabled</span> : <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">Active</span>}
+                          {u.mustResetPassword ? <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-300">Reset required</span> : null}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Select value={value} onValueChange={(v) => v && setDraftRoles((prev) => ({ ...prev, [u.id]: v as ManagedUser["role"] }))}>
+                          <SelectTrigger className="w-36" aria-label={`Role for ${u.name}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="volunteer">{t("role.volunteer")}</SelectItem>
+                            <SelectItem value="team_lead">{t("role.team_lead")}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!dirty || roleMutation.isPending}
+                          onClick={() => roleMutation.mutate({ id: u.id, role: value })}
+                        >
+                          {roleMutation.isPending ? t("settings.saving") : t("settings.save_role")}
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Select value={value} onValueChange={(v) => v && setDraftRoles((prev) => ({ ...prev, [u.id]: v as ManagedUser["role"] }))}>
-                        <SelectTrigger className="w-36" aria-label={`Role for ${u.name}`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="volunteer">{t("role.volunteer")}</SelectItem>
-                          <SelectItem value="team_lead">{t("role.team_lead")}</SelectItem>
-                        </SelectContent>
-                      </Select>
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={!dirty || roleMutation.isPending}
-                        onClick={() => roleMutation.mutate({ id: u.id, role: value })}
+                        disabled={disableMutation.isPending || (isSelf && !u.isDisabled)}
+                        onClick={() => {
+                          if (!u.isDisabled && !window.confirm(`Disable ${u.name}? They will be signed out and blocked from login.`)) return
+                          disableMutation.mutate({ id: u.id, disabled: !u.isDisabled })
+                        }}
                       >
-                        {roleMutation.isPending ? t("settings.saving") : t("settings.save_role")}
+                        {u.isDisabled ? "Enable" : "Disable"}
+                      </Button>
+                      <Button size="sm" variant="outline" disabled={resetPasswordMutation.isPending} onClick={() => void handleAdminResetPassword(u)}>
+                        Set temp password
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={revokeSessionsMutation.isPending}
+                        onClick={() => {
+                          const message = isSelf
+                            ? "Revoke your own sessions? You will be signed out."
+                            : `Revoke sessions for ${u.name}?`
+                          if (!window.confirm(message)) return
+                          revokeSessionsMutation.mutate(u.id)
+                        }}
+                      >
+                        Revoke sessions
                       </Button>
                     </div>
                   </li>
@@ -126,6 +307,39 @@ export default function SettingsPage() {
               })}
             </ul>
             {roleMutation.isError ? <p className="text-sm text-destructive" role="alert">{roleMutation.error instanceof Error ? roleMutation.error.message : "Could not update role."}</p> : null}
+            {disableMutation.isError ? <p className="text-sm text-destructive" role="alert">{disableMutation.error instanceof Error ? disableMutation.error.message : "Could not update user status."}</p> : null}
+            {resetPasswordMutation.isError ? <p className="text-sm text-destructive" role="alert">{resetPasswordMutation.error instanceof Error ? resetPasswordMutation.error.message : "Could not reset password."}</p> : null}
+            {revokeSessionsMutation.isError ? <p className="text-sm text-destructive" role="alert">{revokeSessionsMutation.error instanceof Error ? revokeSessionsMutation.error.message : "Could not revoke sessions."}</p> : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {isLead ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent audit log</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">Recent sensitive actions (roles, access, exports, password resets).</p>
+            {auditQuery.isLoading ? <LoadingState label="Loading audit log…" /> : null}
+            {auditQuery.isError ? <ErrorState title="Could not load audit log" description="Try again." action={<Button size="sm" variant="outline" onClick={() => void auditQuery.refetch()}>Retry</Button>} /> : null}
+            {!auditQuery.isLoading && !auditQuery.isError && (auditQuery.data?.length ?? 0) === 0 ? (
+              <p className="text-sm text-muted-foreground">No audit entries yet.</p>
+            ) : null}
+            <ul className="space-y-2">
+              {auditQuery.data?.map((entry) => (
+                <li key={entry.id} className="rounded-md border p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-medium">{entry.action}</p>
+                    <p className="text-xs text-muted-foreground">{formatDate(entry.createdAt)}</p>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Actor: {entry.actorName ?? entry.actorEmail ?? entry.actorUserId ?? "system"} · Target: {entry.targetType}{entry.targetId ? ` (${entry.targetId.slice(0, 8)}…)` : ""}
+                  </p>
+                  {entry.details ? <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 text-[11px] text-muted-foreground">{JSON.stringify(entry.details)}</pre> : null}
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       ) : null}

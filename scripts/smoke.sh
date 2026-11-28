@@ -60,6 +60,7 @@ for _ in {1..30}; do
 done
 
 curl -sf http://localhost:4099/api/health >/dev/null
+curl -sf http://localhost:4099/api/ready >/dev/null
 curl -sf -c /tmp/campbridge-smoke.jar -X POST http://localhost:4099/api/auth/login \
 	-H 'content-type: application/json' \
 	-d '{"email":"volunteer@campbridge.local","password":"demo1234"}' >/dev/null
@@ -69,4 +70,4 @@ curl -sf -b /tmp/campbridge-smoke.jar http://localhost:4099/api/safety >/dev/nul
 curl -sf -b /tmp/campbridge-smoke.jar -X POST http://localhost:4099/api/ai/case-intake \
 	-H 'content-type: application/json' -d '{"sampleId":"sample-1"}' >/dev/null
 
-echo "smoke: health, login, cases, export, safety and AI endpoints passed"
+echo "smoke: health, ready, login, cases, export, safety and AI endpoints passed"

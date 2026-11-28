@@ -11,6 +11,7 @@ type AuthState = {
   isLoading: boolean
   isError: boolean
   refetch: () => void
+  refresh: () => Promise<unknown>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -25,7 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user: data?.user ?? null, isLoading, isError, refetch: () => void refetch() }}
+      value={{ user: data?.user ?? null, isLoading, isError, refetch: () => void refetch(), refresh: () => refetch() }}
     >
       {children}
     </AuthContext.Provider>

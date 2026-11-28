@@ -37,9 +37,10 @@ export const register = async (body: {
 export const login = async (email: string, password: string) => {
   const [row] = await dbClient.select().from(users).where(eq(users.email, email));
   if (!row || !(await compare(password, row.passwordHash))) throw new Error("INVALID_CREDENTIALS");
+  if (row.isDisabled) throw new AppError("ACCOUNT_DISABLED");
   return {
     session: createSession(row.id, row.sessionVersion),
-    user: { id: row.id, name: row.name, email: row.email, role: row.role },
+    user: { id: row.id, name: row.name, email: row.email, role: row.role, mustResetPassword: row.mustResetPassword },
   };
 };
 
@@ -53,5 +54,6 @@ export const revokeSessions = async (userId: string) => {
 export const me = async (userId: string | undefined) => {
   if (!userId) return null;
   const [row] = await dbClient.select().from(users).where(eq(users.id, userId));
-  return row ? { id: row.id, name: row.name, email: row.email, role: row.role } : null;
+  if (!row || row.isDisabled) return null;
+  return { id: row.id, name: row.name, email: row.email, role: row.role, mustResetPassword: row.mustResetPassword };
 };

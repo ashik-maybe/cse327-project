@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createCaseSchema, updateCaseSchema } from "@campbridge/shared";
 import { addCaseNote, createCase, exportCasesCsv, findPossibleDuplicateCases, getCase, listCaseNotes, listCaseTimeline, listCases, markCaseContacted, updateCase } from "../services/case.service";
 import { requireUser } from "../middleware/role";
+import { writeAuditLog } from "../services/audit.service";
 
 const caseQuerySchema = z.object({
   scope: z.enum(["mine", "team"]).optional(),
@@ -19,6 +20,10 @@ const caseQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
+const caseExportQuerySchema = caseQuerySchema.extend({
+  mode: z.enum(["redacted", "full"]).optional(),
+});
+
 const caseParamsSchema = z.object({ id: z.string().uuid() });
 const caseQueryT = t.Object({
   scope: t.Optional(t.String()),
@@ -32,6 +37,11 @@ const caseQueryT = t.Object({
   stale: t.Optional(t.String()),
   page: t.Optional(t.Numeric()),
   limit: t.Optional(t.Numeric()),
+});
+
+const caseExportQueryT = t.Object({
+  ...caseQueryT.properties,
+  mode: t.Optional(t.String()),
 });
 
 const createCaseT = t.Object({
@@ -100,11 +110,38 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" }).use(authContext)
     }),
   })
   .get("/export", async ({ query, user, set }) => {
-    const csv = await exportCasesCsv(caseQuerySchema.parse(query), requireUser(user));
+    const current = requireUser(user);
+    const parsed = caseExportQuerySchema.parse(query);
+    const mode = parsed.mode ?? "redacted";
+    const { csv, count } = await exportCasesCsv(parsed, current, mode);
+
+    await writeAuditLog({
+      actorUserId: current.id,
+      action: "case.export",
+      targetType: "case",
+      targetId: null,
+      details: {
+        mode,
+        rowCount: count,
+        filters: {
+          scope: parsed.scope ?? null,
+          status: parsed.status ?? null,
+          urgency: parsed.urgency ?? null,
+          category: parsed.category ?? null,
+          assignedTo: parsed.assignedTo ? (parsed.assignedTo === "me" ? "me" : "user") : null,
+          createdBy: parsed.createdBy ? "user" : null,
+          q: parsed.q ? "[redacted]" : null,
+          overdue: parsed.overdue ?? false,
+          stale: parsed.stale ?? false,
+        },
+      },
+    });
+
+    const suffix = mode === "full" ? "full" : "redacted";
     set.headers["content-type"] = "text/csv; charset=utf-8";
-    set.headers["content-disposition"] = `attachment; filename="campbridge-cases-${new Date().toISOString().slice(0,10)}.csv"`;
+    set.headers["content-disposition"] = `attachment; filename="campbridge-cases-${suffix}-${new Date().toISOString().slice(0, 10)}.csv"`;
     return csv;
-  }, { query: caseQueryT })
+  }, { query: caseExportQueryT })
   .get("/:id", async ({ params, user, set }) => {
     const { id } = caseParamsSchema.parse(params);
     const record = await getCase(id, requireUser(user));

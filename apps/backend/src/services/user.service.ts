@@ -1,6 +1,8 @@
 import { dbClient } from "../db/client";
 import { users } from "../db/schema";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, ne, sql } from "drizzle-orm";
+import { hash } from "../utils/password";
+import { AppError } from "../utils/errors";
 
 export function listVolunteers() {
   return dbClient
@@ -12,16 +14,125 @@ export function listVolunteers() {
 
 export function listUsers() {
   return dbClient
-    .select({ id: users.id, name: users.name, email: users.email, role: users.role, createdAt: users.createdAt })
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      isDisabled: users.isDisabled,
+      mustResetPassword: users.mustResetPassword,
+      sessionVersion: users.sessionVersion,
+      createdAt: users.createdAt,
+    })
     .from(users)
     .orderBy(asc(users.name));
 }
 
+async function assertNotLastActiveTeamLead(targetUserId: string) {
+  const [target] = await dbClient.select({ id: users.id, role: users.role, isDisabled: users.isDisabled }).from(users).where(eq(users.id, targetUserId)).limit(1);
+  if (!target) throw new AppError("NOT_FOUND");
+  if (target.role !== "team_lead" || target.isDisabled) return target;
+  const [{ total }] = await dbClient
+    .select({ total: count() })
+    .from(users)
+    .where(and(eq(users.role, "team_lead"), eq(users.isDisabled, false), ne(users.id, targetUserId)));
+  if (Number(total) === 0) throw new AppError("LAST_TEAM_LEAD");
+  return target;
+}
+
 export async function updateUserRole(targetUserId: string, role: "volunteer" | "team_lead") {
+  if (role !== "team_lead") await assertNotLastActiveTeamLead(targetUserId);
   const [updated] = await dbClient
     .update(users)
     .set({ role, updatedAt: new Date() })
     .where(eq(users.id, targetUserId))
-    .returning({ id: users.id, name: users.name, email: users.email, role: users.role, createdAt: users.createdAt });
+    .returning({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      isDisabled: users.isDisabled,
+      mustResetPassword: users.mustResetPassword,
+      sessionVersion: users.sessionVersion,
+      createdAt: users.createdAt,
+    });
+  return updated ?? null;
+}
+
+export async function setUserDisabled(targetUserId: string, disabled: boolean) {
+  if (disabled) await assertNotLastActiveTeamLead(targetUserId);
+  const [updated] = await dbClient
+    .update(users)
+    .set({
+      isDisabled: disabled,
+      sessionVersion: disabled ? sql`${users.sessionVersion} + 1` : users.sessionVersion,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, targetUserId))
+    .returning({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      isDisabled: users.isDisabled,
+      mustResetPassword: users.mustResetPassword,
+      sessionVersion: users.sessionVersion,
+      createdAt: users.createdAt,
+    });
+  return updated ?? null;
+}
+
+export async function adminSetTemporaryPassword(targetUserId: string, password: string) {
+  const [updated] = await dbClient
+    .update(users)
+    .set({
+      passwordHash: await hash(password),
+      mustResetPassword: true,
+      passwordResetAt: new Date(),
+      sessionVersion: sql`${users.sessionVersion} + 1`,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, targetUserId))
+    .returning({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      isDisabled: users.isDisabled,
+      mustResetPassword: users.mustResetPassword,
+      sessionVersion: users.sessionVersion,
+      createdAt: users.createdAt,
+    });
+  return updated ?? null;
+}
+
+export async function revokeUserSessions(targetUserId: string) {
+  const [updated] = await dbClient
+    .update(users)
+    .set({ sessionVersion: sql`${users.sessionVersion} + 1`, updatedAt: new Date() })
+    .where(eq(users.id, targetUserId))
+    .returning({ id: users.id, sessionVersion: users.sessionVersion });
+  return updated ?? null;
+}
+
+export async function revokeAllUserSessions() {
+  const rows = await dbClient
+    .update(users)
+    .set({ sessionVersion: sql`${users.sessionVersion} + 1`, updatedAt: new Date() })
+    .returning({ id: users.id });
+  return { count: rows.length };
+}
+
+export async function clearOwnMustResetPassword(userId: string, password: string) {
+  const [updated] = await dbClient
+    .update(users)
+    .set({
+      passwordHash: await hash(password),
+      mustResetPassword: false,
+      passwordResetAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, userId))
+    .returning({ id: users.id, mustResetPassword: users.mustResetPassword });
   return updated ?? null;
 }

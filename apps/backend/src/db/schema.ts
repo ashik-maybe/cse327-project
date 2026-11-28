@@ -7,6 +7,9 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ["volunteer", "team_lead"] }).notNull(),
   sessionVersion: integer("session_version").notNull().default(0),
+  isDisabled: boolean("is_disabled").notNull().default(false),
+  mustResetPassword: boolean("must_reset_password").notNull().default(false),
+  passwordResetAt: timestamp("password_reset_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
@@ -114,4 +117,14 @@ export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
   windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
   count: integer("count").notNull().default(0),
+});
+
+export const auditLogs = pgTable("audit_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id"),
+  details: text("details"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });

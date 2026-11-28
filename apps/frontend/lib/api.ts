@@ -86,7 +86,7 @@ export const del = <T>(path: string, options?: Omit<RequestOptions, "method" | "
 export type Paginated<T> = { items: T[]; total: number; page: number; limit: number }
 
 export type MeResponse = {
-  user: { id: string; name: string; email: string; role: "volunteer" | "team_lead" } | null
+  user: { id: string; name: string; email: string; role: "volunteer" | "team_lead"; mustResetPassword?: boolean } | null
 }
 
 export const authApi = {
@@ -96,6 +96,7 @@ export const authApi = {
     post<MeResponse>("/auth/register", input),
   logout: () => post<{ ok: boolean }>("/auth/logout"),
   me: () => get<MeResponse>("/auth/me"),
+  resetPassword: (password: string) => post<{ ok: boolean }>("/auth/reset-password", { password }),
 }
 
 export type CaseRecord = {
@@ -187,6 +188,15 @@ export const casesApi = {
     return res.blob()
   },
   deleteAttachment: (caseId: string, attachmentId: string) => del<{ ok: boolean; id: string }>(`/cases/${caseId}/attachments/${attachmentId}`),
+  exportUrl: (params?: Record<string, string | number | boolean | undefined>, mode: "redacted" | "full" = "redacted") => {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params ?? {})) {
+      if (v !== undefined && v !== "") qs.set(k, String(v))
+    }
+    qs.set("mode", mode)
+    const suffix = qs.toString() ? `?${qs}` : ""
+    return `${API_BASE}/cases/export${suffix}`
+  },
 }
 
 // ---- AI helpers ----
@@ -247,7 +257,8 @@ export const dashboardApi = {
 }
 
 export const healthApi = {
-  get: () => get<{ status: string; db: string; ai: "configured" | "fallback" }>("/health"),
+  get: () => get<{ status: string; db?: string; ai?: "configured" | "fallback" }>("/health"),
+  ready: () => get<{ status: string; db: "up" | "down"; ai: "configured" | "fallback" }>("/ready"),
 }
 
 export const safetyApi = {
@@ -287,12 +298,42 @@ export const servicePointsApi = {
   remove: (id: string) => del<ServicePointRecord[]>(`/service-points/${id}`),
 }
 
-export type ManagedUser = { id: string; name: string; email: string; role: "volunteer" | "team_lead"; createdAt?: string }
+export type ManagedUser = {
+  id: string
+  name: string
+  email: string
+  role: "volunteer" | "team_lead"
+  isDisabled: boolean
+  mustResetPassword: boolean
+  sessionVersion: number
+  createdAt?: string
+}
 
 export const usersApi = {
   volunteers: () => get<Array<{ id: string; name: string }>>("/users/volunteers"),
   list: () => get<ManagedUser[]>("/users"),
   updateRole: (id: string, role: "volunteer" | "team_lead") => patch<ManagedUser>(`/users/${id}/role`, { role }),
+  setDisabled: (id: string, disabled: boolean) => patch<ManagedUser>(`/users/${id}/disabled`, { disabled }),
+  resetPassword: (id: string, password: string) =>
+    post<{ ok: boolean; user: ManagedUser }>(`/users/${id}/reset-password`, { password }),
+  revokeSessions: (id: string) => post<{ ok: boolean; self: boolean; sessionVersion: number }>(`/users/${id}/revoke-sessions`),
+  revokeAllSessions: () => post<{ ok: boolean; count: number; selfIncluded: boolean }>("/users/revoke-all-sessions"),
+}
+
+export type AuditLogRecord = {
+  id: string
+  actorUserId?: string | null
+  actorName?: string | null
+  actorEmail?: string | null
+  action: string
+  targetType: string
+  targetId?: string | null
+  details?: unknown
+  createdAt: string
+}
+
+export const auditLogsApi = {
+  list: (limit = 50) => get<AuditLogRecord[]>(`/audit-logs?limit=${encodeURIComponent(String(limit))}`),
 }
 
 export type { DashboardSummary, SafetyRecord, ServicePointRecord } from "@campbridge/shared"

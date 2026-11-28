@@ -10,6 +10,7 @@ import { dashboardRoute } from "./routes/dashboard";
 import { safetyRoute } from "./routes/safety";
 import { servicePointsRoute } from "./routes/service-points";
 import { usersRoute } from "./routes/users";
+import { auditLogsRoute } from "./routes/audit-logs";
 import { authContext } from "./middleware/auth";
 import { AppError, knownError } from "./utils/errors";
 import { env } from "./env";
@@ -27,6 +28,18 @@ export const app = new Elysia()
     throw new AppError("CSRF_REJECTED");
   })
   .use(authContext)
+  .onBeforeHandle(({ request, user }) => {
+    if (!user?.mustResetPassword) return;
+    const { pathname } = new URL(request.url);
+    const method = request.method.toUpperCase();
+    const allowed =
+      pathname === "/api/health" ||
+      pathname === "/api/ready" ||
+      (method === "GET" && pathname === "/api/auth/me") ||
+      (method === "POST" && pathname === "/api/auth/logout") ||
+      (method === "POST" && pathname === "/api/auth/reset-password");
+    if (!allowed) throw new AppError("PASSWORD_RESET_REQUIRED");
+  })
   .onError(({ code, error, set }) => {
     if (code === "VALIDATION") {
       set.status = 400;
@@ -67,4 +80,5 @@ export const app = new Elysia()
   .use(safetyRoute)
   .use(servicePointsRoute)
   .use(usersRoute)
+  .use(auditLogsRoute)
   .use(aiRoute);

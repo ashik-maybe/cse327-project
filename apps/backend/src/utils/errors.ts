@@ -12,7 +12,10 @@ export type KnownErrorCode =
   | "ATTACHMENT_INVALID_TYPE"
   | "ATTACHMENT_TOO_LARGE"
   | "ATTACHMENT_TOO_MANY"
-  | "ATTACHMENT_REQUIRED";
+  | "ATTACHMENT_REQUIRED"
+  | "ACCOUNT_DISABLED"
+  | "PASSWORD_RESET_REQUIRED"
+  | "LAST_TEAM_LEAD";
 
 export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: string }> = {
   UNAUTHORIZED: { status: 401, message: "Authentication required" },
@@ -29,6 +32,9 @@ export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: str
   ATTACHMENT_TOO_LARGE: { status: 400, message: "Attachment is too large (max 5 MB per file)" },
   ATTACHMENT_TOO_MANY: { status: 400, message: "Too many attachments for this case" },
   ATTACHMENT_REQUIRED: { status: 400, message: "Select at least one file to upload" },
+  ACCOUNT_DISABLED: { status: 403, message: "Account is disabled" },
+  PASSWORD_RESET_REQUIRED: { status: 403, message: "Password reset required" },
+  LAST_TEAM_LEAD: { status: 400, message: "Cannot remove or disable the last active team lead" },
 };
 
 export class AppError extends Error {

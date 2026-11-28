@@ -57,6 +57,13 @@
       "when": 1770000000007,
       "tag": "0007_db_integrity_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1770000000008,
+      "tag": "0008_auth_audit",
+      "breakpoints": true
     }
   ]
 }
