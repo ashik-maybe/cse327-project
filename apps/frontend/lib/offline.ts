@@ -10,7 +10,10 @@ export type PendingCase = {
   createdAt: number
 }
 
-export type CaseUpdatePatch = Partial<CreateCaseInput> & { assignedTo?: string | null }
+export type CaseUpdatePatch = Omit<Partial<CreateCaseInput>, "nextContactAt"> & {
+  assignedTo?: string | null
+  nextContactAt?: string | null
+}
 
 export type PendingCaseUpdate = {
   id: string
@@ -20,9 +23,18 @@ export type PendingCaseUpdate = {
   createdAt: number
 }
 
+export type PendingCaseAction = {
+  id: string
+  ownerId: string
+  caseId: string
+  action: "mark_contacted"
+  createdAt: number
+}
+
 export type FailedSyncPayload =
   | { kind: "create"; body: CreateCaseInput & { clientId: string }; clientId: string }
-  | { kind: "update"; caseId: string; patch: CaseUpdatePatch };
+  | { kind: "update"; caseId: string; patch: CaseUpdatePatch }
+  | { kind: "mark_contacted"; caseId: string };
 
 export type FailedSync = {
   id: string
@@ -41,6 +53,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api"
 class OfflineDb extends Dexie {
   pendingCases!: Table<PendingCase, string>
   pendingUpdates!: Table<PendingCaseUpdate, string>
+  pendingCaseActions!: Table<PendingCaseAction, string>
   failedSync!: Table<FailedSync, string>
 
   constructor() {
@@ -64,6 +77,12 @@ class OfflineDb extends Dexie {
     this.version(4).stores({
       pendingCases: "clientId, ownerId, [ownerId+createdAt]",
       pendingUpdates: "id, ownerId, [ownerId+createdAt]",
+      failedSync: "id, ownerId, createdAt",
+    })
+    this.version(5).stores({
+      pendingCases: "clientId, ownerId, [ownerId+createdAt]",
+      pendingUpdates: "id, ownerId, [ownerId+createdAt]",
+      pendingCaseActions: "id, ownerId, caseId, [ownerId+createdAt]",
       failedSync: "id, ownerId, createdAt",
     })
   }
@@ -123,8 +142,10 @@ export async function retryFailedSync(id: string): Promise<void> {
   const payload = failed.payload
   if (payload.kind === "create") {
     await enqueueCase(payload.body, failed.ownerId)
-  } else {
+  } else if (payload.kind === "update") {
     await enqueueCaseUpdate(payload.caseId, payload.patch, failed.ownerId)
+  } else {
+    await enqueueMarkContacted(payload.caseId, failed.ownerId)
   }
   await getDb().failedSync.delete(id)
   notifyPendingCasesChanged()
@@ -210,12 +231,36 @@ export async function removePendingUpdate(id: string): Promise<void> {
   notifyPendingCasesChanged()
 }
 
+export async function enqueueMarkContacted(caseId: string, ownerId: string): Promise<void> {
+  if (!ownerId) throw new Error("OFFLINE_OWNER_REQUIRED")
+  const record: PendingCaseAction = {
+    id: newId(),
+    ownerId,
+    caseId,
+    action: "mark_contacted",
+    createdAt: Date.now(),
+  }
+  await getDb().pendingCaseActions.put(record)
+  notifyPendingCasesChanged()
+}
+
+export async function listPendingCaseActions(ownerId: string): Promise<PendingCaseAction[]> {
+  if (typeof window === "undefined" || !ownerId) return []
+  return getDb().pendingCaseActions.where("ownerId").equals(ownerId).sortBy("createdAt")
+}
+
+export async function removePendingCaseAction(id: string): Promise<void> {
+  await getDb().pendingCaseActions.delete(id)
+  notifyPendingCasesChanged()
+}
+
 /** Drop every queued mutation owned by this user (logout / account switch). */
 export async function purgePending(ownerId: string): Promise<void> {
   if (typeof window === "undefined" || !ownerId) return
   const database = getDb()
   await database.pendingCases.where("ownerId").equals(ownerId).delete()
   await database.pendingUpdates.where("ownerId").equals(ownerId).delete()
+  await database.pendingCaseActions.where("ownerId").equals(ownerId).delete()
   notifyPendingCasesChanged()
 }
 
@@ -227,9 +272,9 @@ export function usePendingCount(ownerId?: string | null): number {
     if (!ownerId) return
     let cancelled = false
     const refresh = () => {
-      Promise.all([listPendingCases(ownerId), listPendingUpdates(ownerId)])
-        .then(([cases, updates]) => {
-          if (!cancelled) setCount(cases.length + updates.length)
+      Promise.all([listPendingCases(ownerId), listPendingUpdates(ownerId), listPendingCaseActions(ownerId)])
+        .then(([cases, updates, actions]) => {
+          if (!cancelled) setCount(cases.length + updates.length + actions.length)
         })
         .catch(() => {
           if (!cancelled) setCount(0)
@@ -337,7 +382,35 @@ async function doReplayPendingCases(ownerId: string): Promise<{ synced: number; 
       await removePendingUpdate(item.id)
     }
   }
+  const actions = await listPendingCaseActions(ownerId)
+  for (const item of actions) {
+    try {
+      await casesApi.markContacted(item.caseId)
+      await removePendingCaseAction(item.id)
+      synced += 1
+    } catch (error) {
+      const networkFailure =
+        error instanceof ApiError &&
+        (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT")
+      if (networkFailure) break
+      const label = `Mark contacted for case ${item.caseId.slice(0, 8)}`
+      if (error instanceof ApiError) {
+        if (error.status === 401) {
+          window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+          break
+        }
+        if (error.status === 429 || error.status >= 500) break
+        await recordSyncFailure(ownerId, label, error.message, { kind: "mark_contacted", caseId: item.caseId })
+        await removePendingCaseAction(item.id)
+        continue
+      }
+      await recordSyncFailure(ownerId, label, "Unknown sync error", { kind: "mark_contacted", caseId: item.caseId })
+      await removePendingCaseAction(item.id)
+    }
+  }
   const remaining =
-    (await listPendingCases(ownerId)).length + (await listPendingUpdates(ownerId)).length
+    (await listPendingCases(ownerId)).length +
+    (await listPendingUpdates(ownerId)).length +
+    (await listPendingCaseActions(ownerId)).length
   return { synced, remaining }
 }

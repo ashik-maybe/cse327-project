@@ -92,8 +92,13 @@ export default function SafetyPage() {
           {data.map((report) => (
             <Card key={report.id} className="border-dashed border-muted/30">
               <CardContent className="p-4 space-y-2">
-                <p className="text-sm text-muted-foreground capitalize">{report.incidentType}</p>
-                <p className="text-sm text-muted-foreground capitalize">Urgency: {report.urgency}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <p className="text-sm text-muted-foreground capitalize">{report.incidentType}</p>
+                    <p className="text-sm text-muted-foreground capitalize">Urgency: {report.urgency}</p>
+                  </div>
+                  <Button size="xs" variant="outline" render={<Link href={`/safety/${report.id}`} />}>Open</Button>
+                </div>
                 <p className="text-xs text-muted-foreground">{formatDateTime(report.createdAt)}</p>
                 {isLead ? (
                   <div className="space-y-2 pt-1">

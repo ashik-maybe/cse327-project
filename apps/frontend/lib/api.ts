@@ -156,7 +156,7 @@ export const casesApi = {
   },
   get: (id: string) => get<CaseRecord>(`/cases/${id}`),
   create: (input: CreateCaseInput) => post<{ case: CaseRecord; created: boolean }>("/cases", input),
-  update: (id: string, input: Partial<CreateCaseInput> & { assignedTo?: string | null }) =>
+  update: (id: string, input: Omit<Partial<CreateCaseInput>, "nextContactAt"> & { assignedTo?: string | null; nextContactAt?: string | null }) =>
     patch<CaseRecord>(`/cases/${id}`, input),
   notes: (id: string) => get<Array<{ note: string; createdAt: string; userName?: string }>>(`/cases/${id}/notes`),
   addNote: (id: string, note: string) => post(`/cases/${id}/notes`, { note }),

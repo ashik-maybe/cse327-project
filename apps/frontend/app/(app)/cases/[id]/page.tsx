@@ -1,12 +1,13 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, DownloadSimple, MapPin, Paperclip, PaperPlaneTilt, ChatCircleText, Sparkle, Trash, User, Clock } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -20,18 +21,48 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { CategoryLabel, StatusBadge, UrgencyBadge } from "@/components/case-badges"
 import { useAuth } from "@/lib/auth"
-import { ApiError, aiApi, casesApi, usersApi, type CaseAttachment } from "@/lib/api"
-import { enqueueCaseUpdate, type CaseUpdatePatch } from "@/lib/offline"
+import { ApiError, aiApi, casesApi, usersApi, type CaseAttachment, type CaseEvent } from "@/lib/api"
+import { enqueueCaseUpdate, enqueueMarkContacted, type CaseUpdatePatch } from "@/lib/offline"
 
 function formatDateTime(value?: string | null) {
   if (!value) return "—"
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
 }
 
+function toDateTimeLocalValue(value?: string | null) {
+  if (!value) return ""
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function fromDateTimeLocalValue(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const date = new Date(trimmed)
+  if (Number.isNaN(date.getTime())) return null
+  return date.toISOString()
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function caseEventLabel(event: CaseEvent): string {
+  const labels: Record<string, string> = {
+    case_created: "Case created",
+    status_changed: "Status changed",
+    case_assigned: "Case assigned",
+    case_unassigned: "Case unassigned",
+    contact_updated: "Contact updated",
+    note_added: "Note added",
+    contact_marked: "Marked contacted",
+    case_updated: "Case updated",
+  }
+  return labels[event.type] ?? event.type.replaceAll("_", " ")
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -50,7 +81,14 @@ export default function CaseDetailPage() {
   const queryClient = useQueryClient()
   const [note, setNote] = useState("")
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const [nextContactDraft, setNextContactDraft] = useState<string | null>(null)
+  const [nowTs, setNowTs] = useState(() => Date.now())
   const attachmentInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTs(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const isLead = user?.role === "team_lead"
 
@@ -114,6 +152,7 @@ export default function CaseDetailPage() {
         return
       }
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
+      void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
       void queryClient.invalidateQueries({ queryKey: ["cases"] })
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
     },
@@ -149,6 +188,7 @@ export default function CaseDetailPage() {
         return
       }
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
+      void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
       void queryClient.invalidateQueries({ queryKey: ["cases"] })
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
     },
@@ -159,6 +199,7 @@ export default function CaseDetailPage() {
     onSuccess: () => {
       setNote("")
       void queryClient.invalidateQueries({ queryKey: ["cases", id, "notes"] })
+      void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
     },
   })
 
@@ -167,11 +208,76 @@ export default function CaseDetailPage() {
   })
 
   const markContactedMutation = useMutation({
-    mutationFn: () => casesApi.markContacted(id),
-    onSuccess: () => {
+    mutationFn: async () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await enqueueMarkContacted(id, user?.id ?? "")
+        return { queued: true as const }
+      }
+      try {
+        const result = await casesApi.markContacted(id)
+        return { queued: false as const, result }
+      } catch (error) {
+        const networkFailure =
+          error instanceof ApiError &&
+          (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT")
+        if (networkFailure) {
+          await enqueueMarkContacted(id, user?.id ?? "")
+          return { queued: true as const }
+        }
+        throw error
+      }
+    },
+    onSuccess: (data) => {
+      setNextContactDraft(null)
+      if (data.queued) {
+        const nowIso = new Date().toISOString()
+        queryClient.setQueryData(["cases", id], (current: unknown) => {
+          if (!current || typeof current !== "object") return current
+          return { ...current, lastContactedAt: nowIso, nextContactAt: null }
+        })
+        return
+      }
+      void queryClient.invalidateQueries({ queryKey: ["cases", id] })
+      void queryClient.invalidateQueries({ queryKey: ["cases"] })
+      void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
+    },
+  })
+
+  const nextContactMutation = useMutation({
+    mutationFn: async (nextContactAt: string | null) => {
+      const patch: CaseUpdatePatch = { nextContactAt }
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await enqueueCaseUpdate(id, patch, user?.id ?? "")
+        return { queued: true as const, patch }
+      }
+      try {
+        const result = await casesApi.update(id, patch)
+        return { queued: false as const, result }
+      } catch (error) {
+        const networkFailure =
+          error instanceof ApiError &&
+          (error.status === 0 || error.code === "NETWORK_ERROR" || error.code === "TIMEOUT")
+        if (networkFailure) {
+          await enqueueCaseUpdate(id, patch, user?.id ?? "")
+          return { queued: true as const, patch }
+        }
+        throw error
+      }
+    },
+    onSuccess: (data, nextContactAt) => {
+      setNextContactDraft(null)
+      if (data.queued) {
+        queryClient.setQueryData(["cases", id], (current: unknown) => {
+          if (!current || typeof current !== "object") return current
+          return { ...current, nextContactAt }
+        })
+        return
+      }
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
       void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+      void queryClient.invalidateQueries({ queryKey: ["cases"] })
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
     },
   })
 
@@ -225,6 +331,10 @@ export default function CaseDetailPage() {
 
   const item = caseQuery.data
   if (!item) return null
+
+  const nextContactValue = nextContactDraft ?? toDateTimeLocalValue(item.nextContactAt)
+  const nextContactDirty = nextContactDraft !== null && nextContactDraft !== toDateTimeLocalValue(item.nextContactAt)
+  const overdue = item.nextContactAt ? new Date(item.nextContactAt).getTime() < nowTs && item.status !== "resolved" : false
 
   return (
     <div className="space-y-5">
@@ -294,7 +404,13 @@ export default function CaseDetailPage() {
                 </span>
               </Field>
               <Field label="Next contact">{item.nextContact || "Not specified"}</Field>
-              <Field label="Next contact due">{item.nextContactAt ? formatDateTime(item.nextContactAt) : "Not set"}</Field>
+              <Field label="Next contact due">
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <span>{item.nextContactAt ? formatDateTime(item.nextContactAt) : "Not set"}</span>
+                  {overdue ? <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">Overdue</span> : null}
+                </span>
+              </Field>
+              <Field label="Last contacted">{item.lastContactedAt ? formatDateTime(item.lastContactedAt) : "Not recorded"}</Field>
               <Field label="Contact channel">{item.contactChannel && item.contactChannel !== "none" ? item.contactChannel : "Not specified"}</Field>
               <Field label="Contact value">{item.contactConsent && item.contactValue ? item.contactValue : item.contactValue ? "Hidden (no consent)" : "Not specified"}</Field>
               <Field label="Source">{item.source === "voice" ? "Voice intake" : "Manual entry"}</Field>
@@ -360,6 +476,48 @@ export default function CaseDetailPage() {
                 ) : null}
               </div>
             ) : null}
+            <div className="space-y-2 border-t pt-3">
+              <Label htmlFor="nextContactAt">Next contact due</Label>
+              <Input
+                id="nextContactAt"
+                type="datetime-local"
+                value={nextContactValue}
+                onChange={(event) => setNextContactDraft(event.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={nextContactMutation.isPending || !nextContactDirty}
+                  onClick={() => nextContactMutation.mutate(fromDateTimeLocalValue(nextContactValue))}
+                >
+                  {nextContactMutation.isPending ? "Saving…" : "Save due date"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={nextContactMutation.isPending || (!item.nextContactAt && !nextContactValue)}
+                  onClick={() => {
+                    setNextContactDraft("")
+                    nextContactMutation.mutate(null)
+                  }}
+                >
+                  Clear
+                </Button>
+              </div>
+              {nextContactMutation.isError ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {nextContactMutation.error instanceof Error ? nextContactMutation.error.message : "Could not update next contact due."}
+                </p>
+              ) : null}
+              {nextContactMutation.data?.queued === true ? (
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">Queued — will sync when online</p>
+              ) : null}
+              {overdue ? <p className="text-xs font-medium text-amber-700 dark:text-amber-300">This contact is overdue.</p> : null}
+            </div>
+
             <div className="space-y-2">
               <Label>Contact follow-up</Label>
               <Button
@@ -372,7 +530,12 @@ export default function CaseDetailPage() {
                 {markContactedMutation.isPending ? "Saving…" : "Mark contacted"}
               </Button>
               {markContactedMutation.isError ? (
-                <p className="text-xs text-destructive" role="alert">Could not mark as contacted.</p>
+                <p className="text-xs text-destructive" role="alert">
+                  {markContactedMutation.error instanceof Error ? markContactedMutation.error.message : "Could not mark as contacted."}
+                </p>
+              ) : null}
+              {markContactedMutation.data?.queued === true ? (
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">Queued — will sync when online</p>
               ) : null}
             </div>
 
@@ -594,9 +757,9 @@ export default function CaseDetailPage() {
           <ul className="space-y-2">
             {timelineQuery.data?.map((event) => (
               <li key={event.id} className="rounded-lg border p-3">
-                <p className="text-sm font-medium">{event.message || event.type}</p>
+                <p className="text-sm font-medium">{event.message || caseEventLabel(event)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {event.actorName ?? "System"} · {formatDateTime(event.createdAt)}
+                  {caseEventLabel(event)} · {event.actorName ?? "System"} · {formatDateTime(event.createdAt)}
                 </p>
               </li>
             ))}

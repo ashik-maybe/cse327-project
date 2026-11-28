@@ -1006,6 +1006,26 @@ export default function NewCasePage() {
                 <Label htmlFor="nextContact">Next contact</Label>
                 <Input id="nextContact" placeholder="Shelter Focal Point" {...form.register("nextContact")} />
               </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="nextContactAt">Next contact due (optional)</Label>
+                <Input
+                  id="nextContactAt"
+                  type="datetime-local"
+                  onChange={(event) => {
+                    const value = event.target.value
+                    if (!value) {
+                      form.setValue("nextContactAt", undefined, { shouldValidate: true })
+                      return
+                    }
+                    const date = new Date(value)
+                    if (!Number.isNaN(date.getTime())) {
+                      form.setValue("nextContactAt", date.toISOString(), { shouldValidate: true })
+                    }
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">Set when a follow-up is due. Leave blank if not needed.</p>
+              </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
