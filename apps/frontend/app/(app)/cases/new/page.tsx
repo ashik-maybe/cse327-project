@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { z } from "zod"
 import { createCaseSchema } from "@campbridge/shared"
-import { ArrowLeft, Crosshair, Microphone, PaperPlaneTilt, Sparkle, Stop, Trash } from "@phosphor-icons/react"
+import { ArrowLeft, Crosshair, Microphone, Paperclip, PaperPlaneTilt, Sparkle, Stop, Trash } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -107,50 +107,50 @@ function recordingErrorMessage(error: unknown): string {
   if (error instanceof VoiceCaptureError) {
     switch (error.code) {
       case "PERMISSION_DENIED":
-        return "Microphone access was denied. Allow microphone permission, or upload a WAV/MP3 file instead."
+        return "Microphone permission was denied. Allow microphone access in your browser settings, or upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the Bangla note manually."
       case "UNSUPPORTED":
-        return "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
+        return "This browser/device cannot record audio here. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the Bangla note manually."
       case "TOO_LONG":
-        return error.message
+        return `${error.message} You can upload a shorter supported audio file or type the note manually.`
       case "TOO_LARGE":
-        return "Recording is too large to analyze. Record a shorter clip or upload a smaller WAV/MP3 file."
+        return "Recording is too large to analyze. Record a shorter clip, upload a smaller supported audio file (WAV/MP3/WebM/OGG/M4A), or type the note manually."
       case "NO_AUDIO":
-        return "No audio was recorded. Try again, or upload a WAV/MP3 file."
+        return "No audio was captured. Try recording again, upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the note manually."
       case "ALREADY_RECORDING":
-        return "A recording is already in progress."
+        return "A recording is already in progress. Stop the current recording first."
       case "NOT_RECORDING":
         return "No active recording to stop."
       case "RECORDING_FAILED":
-        return error.message || "Recording failed. You can upload a WAV/MP3 file instead."
+        return `${error.message || "Recording failed."} Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the note manually.`
     }
   }
-  return "Recording failed. You can upload a WAV/MP3 file instead."
+  return "Recording failed. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the note manually."
 }
 
 function audioAnalyzeErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "TIMEOUT" || error.status === 408) {
-      return "Audio analysis timed out. Try a shorter clip, or try again."
+      return "Audio analysis timed out. Try a shorter supported clip, upload a smaller audio file, or type the Bangla note manually."
     }
     if (error.code === "NETWORK_ERROR" || error.status === 0) {
-      return "Network error while analyzing audio. Check your connection and try again."
+      return "Network error while analyzing audio. Check your connection and try again, or type the Bangla note manually."
     }
     if (error.code === "RATE_LIMITED" || error.status === 429) {
-      return "Too many AI requests. Wait a moment and try again."
+      return "Too many AI requests right now. Wait a moment and try again, or type the Bangla note manually."
     }
     if (error.code === "AI_UNAVAILABLE" || error.message === "AUDIO_REQUIRES_AI") {
-      return "Audio analysis needs a configured AI endpoint. Use a Bangla text note or a sample instead."
+      return "AI audio analysis is unavailable because the AI endpoint is not configured. Type a Bangla text note or use a sample instead; you can still complete the form manually."
     }
     if (
       error.code === "AUDIO_FORMAT_UNSUPPORTED" ||
       error.message === "AUDIO_FORMAT_UNSUPPORTED" ||
       (error.code === "VALIDATION_ERROR" && /wav|mp3|audio/i.test(error.message))
     ) {
-      return "Audio format not supported for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A)."
+      return "This audio format is not supported for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) or type the Bangla note manually."
     }
-    return error.message || "Audio analysis failed. You can still fill the form manually."
+    return `${error.message || "Audio analysis failed."} You can still fill the form manually.`
   }
-  return "Audio analysis failed. You can still fill the form manually."
+  return "Audio analysis failed. You can still fill the form manually or type a Bangla note for text analysis."
 }
 
 export default function NewCasePage() {
@@ -160,6 +160,7 @@ export default function NewCasePage() {
   const [clientId] = useState(() => newId())
   const [coordinatesOpen, setCoordinatesOpen] = useState(false)
   const [queued, setQueued] = useState(false)
+  const [queuedMessage, setQueuedMessage] = useState<string | null>(null)
   const [banglaText, setBanglaText] = useState("")
   const [aiResult, setAiResult] = useState<CaseIntakeResponse | null>(null)
   const [aiSource, setAiSource] = useState<string | null>(null)
@@ -175,8 +176,14 @@ export default function NewCasePage() {
   const [geoLoading, setGeoLoading] = useState(false)
   const [duplicateWarning, setDuplicateWarning] = useState<Array<{ id: string; summary: string; status: string; createdAt?: string }>>([])
   const [duplicateConfirmed, setDuplicateConfirmed] = useState(false)
+  const [pendingAttachments, setPendingAttachments] = useState<File[]>([])
+  const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const [attachmentUploadError, setAttachmentUploadError] = useState<string | null>(null)
+  const [attachmentUploading, setAttachmentUploading] = useState(false)
+  const [createdCaseId, setCreatedCaseId] = useState<string | null>(null)
   const recorderRef = useRef<VoiceRecorder | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null)
   const audioUrlRef = useRef<string | null>(null)
   const analyzeAbortRef = useRef<AbortController | null>(null)
 
@@ -210,6 +217,25 @@ export default function NewCasePage() {
     setVoiceAudio(null)
   }
 
+  const addPendingAttachments = (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    setAttachmentError(null)
+    setAttachmentUploadError(null)
+    setPendingAttachments((current) => {
+      const next = [...current]
+      for (const file of Array.from(files)) {
+        const exists = next.some((f) => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified)
+        if (!exists) next.push(file)
+      }
+      return next
+    })
+    if (attachmentInputRef.current) attachmentInputRef.current.value = ""
+  }
+
+  const removePendingAttachment = (index: number) => {
+    setPendingAttachments((current) => current.filter((_, i) => i !== index))
+  }
+
   useEffect(() => {
     void healthApi.get()
       .then((h) => setAiConfigured(h.ai === "configured"))
@@ -224,16 +250,16 @@ export default function NewCasePage() {
         const insecure = typeof window !== "undefined" && window.isSecureContext === false
         setRecordingUnavailableReason(
           insecure
-            ? "Microphone recording requires a secure connection (HTTPS). Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
+            ? "Microphone recording requires a secure connection (HTTPS). Allow mic access on a secure page, upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the Bangla note manually."
             : typeof navigator !== "undefined" && !navigator.mediaDevices
-              ? "Microphone access is not available in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
-              : "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead.",
+              ? "Microphone access is not available in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the Bangla note manually."
+              : "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the Bangla note manually.",
         )
         return
       }
       if (!pickBackendCompatibleRecordingMimeType()) {
         setRecordingUnavailableReason(
-          "This browser cannot record a supported audio format for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) instead.",
+          "This browser cannot record a supported audio format for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) or type the Bangla note manually.",
         )
         return
       }
@@ -265,11 +291,15 @@ export default function NewCasePage() {
     },
     onMutate: () => {
       clearAppliedAi()
+      setVoiceError(null)
     },
     onSuccess: (data, variables) => {
       if (variables.audioBase64 && data.provider === "fallback") {
         setVoiceStatus("error")
-        setVoiceError("Audio could not be analyzed reliably. Try a shorter/clearer clip or fill the form manually.")
+        setAiResult(null)
+        setVoiceError(
+          "AI audio analysis is unavailable or unreliable right now (fallback response). Your audio is still attached locally. Type a Bangla note or fill the form manually, or try a clearer supported audio clip.",
+        )
         return
       }
       setAiResult(data)
@@ -279,9 +309,10 @@ export default function NewCasePage() {
         setVoiceError(null)
       }
     },
-    onError: (_error, variables) => {
+    onError: (error, variables) => {
       if (variables.audioBase64) {
         setVoiceStatus("error")
+        setVoiceError(audioAnalyzeErrorMessage(error))
       }
     },
     onSettled: () => {
@@ -330,8 +361,8 @@ export default function NewCasePage() {
     if (!canRecordAudio()) {
       const reason =
         typeof window !== "undefined" && window.isSecureContext === false
-          ? "Microphone recording requires a secure connection (HTTPS). Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
-          : "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) instead."
+          ? "Microphone recording requires a secure connection (HTTPS). Allow mic access on a secure page, upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the Bangla note manually."
+          : "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the Bangla note manually."
       setRecordingUnavailableReason(reason)
       setVoiceStatus("error")
       setVoiceError(reason)
@@ -339,7 +370,7 @@ export default function NewCasePage() {
     }
     if (!pickBackendCompatibleRecordingMimeType()) {
       const reason =
-        "This browser cannot record a supported audio format for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) instead."
+        "This browser cannot record a supported audio format for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) or type the Bangla note manually."
       setRecordingUnavailableReason(reason)
       setVoiceStatus("error")
       setVoiceError(reason)
@@ -563,14 +594,45 @@ export default function NewCasePage() {
         throw error
       }
     },
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       void queryClient.invalidateQueries({ queryKey: ["cases"] })
       if ("queued" in data) {
         setQueued(true)
-        window.setTimeout(() => router.replace("/cases"), 1800)
+        setCreatedCaseId(null)
+        setAttachmentUploadError(null)
+        setQueuedMessage(
+          pendingAttachments.length > 0
+            ? "Case queued offline. Attach files after it syncs from the case page."
+            : "Queued — will sync when online",
+        )
+        window.setTimeout(() => router.replace("/cases"), 2200)
         return
       }
-      router.replace(`/cases/${data.case.id}`)
+
+      const caseId = data.case.id
+      setCreatedCaseId(caseId)
+      if (pendingAttachments.length === 0) {
+        router.replace(`/cases/${caseId}`)
+        return
+      }
+
+      setAttachmentUploading(true)
+      setAttachmentUploadError(null)
+      try {
+        await casesApi.uploadAttachments(caseId, pendingAttachments)
+        setPendingAttachments([])
+        router.replace(`/cases/${caseId}`)
+      } catch (error) {
+        const message =
+          error instanceof ApiError
+            ? error.message
+            : "Some attachments could not be uploaded."
+        setAttachmentUploadError(
+          `Case was created, but attachment upload failed: ${message} Open the created case to retry uploading the files.`,
+        )
+      } finally {
+        setAttachmentUploading(false)
+      }
     },
   })
 
@@ -620,13 +682,13 @@ export default function NewCasePage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2 rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground">
-            <p>Audio is sent for AI analysis only and is not stored as a file.</p>
+            <p><span className="font-medium text-foreground">Audio is for AI analysis only.</span> It is not stored as a case attachment.</p>
             <p>
-              Supported upload formats: WAV, MP3, WebM, OGG, M4A/MP4. Recording support depends on this browser/device.
+              Supported audio formats: WAV, MP3, WebM, OGG, M4A/MP4. Recording support depends on your browser/device.
               {recordingSupported === false && recordingUnavailableReason ? ` ${recordingUnavailableReason}` : ""}
             </p>
             {aiConfigured === false ? (
-              <p className="text-amber-700">AI endpoint is not configured. Text/sample intake may use fallback; audio analysis needs a configured AI endpoint.</p>
+              <p className="text-amber-700 dark:text-amber-300">AI endpoint is not configured. Audio analysis may be unavailable; you can still type a Bangla note or fill the form manually.</p>
             ) : null}
           </div>
           <div className="space-y-1.5">
@@ -804,6 +866,14 @@ export default function NewCasePage() {
                 <AlertDescription>{voiceAnalyzeError}</AlertDescription>
               </Alert>
             ) : null}
+
+          {voiceError && /unavailable|fallback|could not be analyzed|reliable/i.test(voiceError) ? (
+            <Alert>
+              <AlertDescription>
+                You can continue without AI audio analysis: type a Bangla note above, use a sample, or fill the case form manually below. The local audio snippet stays here until you remove it or leave this page.
+              </AlertDescription>
+            </Alert>
+          ) : null}
           </div>
 
           {analyzeError && !voiceAnalyzeError ? (
@@ -813,20 +883,42 @@ export default function NewCasePage() {
           ) : null}
 
           {aiResult ? (
-            <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-2">
+            <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium">AI draft preview</p>
-                <span className="text-xs text-muted-foreground">provider: {aiResult.provider}</span>
+                <p className="font-medium">AI draft preview (review before saving)</p>
+                <span className="text-xs text-muted-foreground">Provider: {aiResult.provider}</span>
               </div>
-              <p>{aiResult.englishSummary}</p>
-              <dl className="grid grid-cols-1 gap-1 text-xs text-muted-foreground sm:grid-cols-3">
-                <div><dt className="inline font-medium">Category: </dt><dd className="inline">{aiResult.category}</dd></div>
-                <div><dt className="inline font-medium">Urgency: </dt><dd className="inline">{aiResult.urgency}</dd></div>
-                <div><dt className="inline font-medium">Next contact: </dt><dd className="inline">{aiResult.nextContact}</dd></div>
+              {aiResult.provider === "fallback" ? (
+                <p className="text-xs text-amber-700 dark:text-amber-300">Fallback result: AI service was unavailable, so this draft may be less accurate. Edit the form before saving.</p>
+              ) : null}
+              <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <dt className="font-medium text-muted-foreground">Transcript / original text</dt>
+                  <dd className="mt-1 whitespace-pre-wrap rounded bg-background/70 p-2 text-foreground">{aiResult.originalText || "—"}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="font-medium text-muted-foreground">English summary (draft)</dt>
+                  <dd className="mt-1 whitespace-pre-wrap rounded bg-background/70 p-2 text-foreground">{aiResult.englishSummary}</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-muted-foreground">Suggested category</dt>
+                  <dd className="mt-1 text-foreground">{aiResult.category}</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-muted-foreground">Suggested urgency</dt>
+                  <dd className="mt-1 text-foreground">{aiResult.urgency}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="font-medium text-muted-foreground">Suggested next contact</dt>
+                  <dd className="mt-1 text-foreground">{aiResult.nextContact || "—"}</dd>
+                </div>
               </dl>
-              <Button type="button" size="sm" variant="secondary" onClick={applyAiResult}>
-                Apply to form
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" size="sm" variant="secondary" onClick={applyAiResult}>
+                  Apply draft to form
+                </Button>
+                <p className="text-xs text-muted-foreground">You can still edit every field before saving.</p>
+              </div>
             </div>
           ) : null}
         </CardContent>
@@ -951,6 +1043,71 @@ export default function NewCasePage() {
               </span>
             </label>
 
+            <div className="space-y-2 rounded-md border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <Label htmlFor="case-attachments">Attachments (optional)</Label>
+                  <p className="text-xs text-muted-foreground">Real files are uploaded after the case is saved. Audio intake above is separate and is not stored as an attachment.</p>
+                </div>
+                <input
+                  id="case-attachments"
+                  ref={attachmentInputRef}
+                  type="file"
+                  multiple
+                  className="sr-only"
+                  onChange={(event) => addPendingAttachments(event.target.files)}
+                  disabled={create.isPending || attachmentUploading}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => attachmentInputRef.current?.click()}
+                  disabled={create.isPending || attachmentUploading}
+                >
+                  <Paperclip data-icon="inline-start" aria-hidden />
+                  Select files
+                </Button>
+              </div>
+
+              {pendingAttachments.length > 0 ? (
+                <ul className="space-y-2">
+                  {pendingAttachments.map((file, index) => (
+                    <li key={`${file.name}-${file.size}-${file.lastModified}-${index}`} className="flex items-center justify-between gap-2 rounded border bg-muted/20 px-2 py-1.5 text-sm">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{file.name}</p>
+                        <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
+                      </div>
+                      <Button type="button" variant="ghost" size="sm" onClick={() => removePendingAttachment(index)} disabled={create.isPending || attachmentUploading}>
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted-foreground">No files selected.</p>
+              )}
+
+              {queued && pendingAttachments.length > 0 ? (
+                <p className="text-xs text-amber-700 dark:text-amber-300">Case queued offline. Attach files after it syncs from the case page. The selected file names are kept here only for this page session.</p>
+              ) : null}
+
+              {attachmentError ? (
+                <Alert variant="destructive"><AlertDescription>{attachmentError}</AlertDescription></Alert>
+              ) : null}
+
+              {attachmentUploadError ? (
+                <Alert variant="destructive">
+                  <AlertDescription className="space-y-2">
+                    <p>{attachmentUploadError}</p>
+                    {createdCaseId ? (
+                      <Link className="underline" href={`/cases/${createdCaseId}`}>Open created case</Link>
+                    ) : null}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+            </div>
+
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label>Exact coordinates (optional)</Label>
@@ -1018,7 +1175,7 @@ export default function NewCasePage() {
 
             {queued ? (
               <Alert>
-                <AlertDescription>Queued — will sync when online</AlertDescription>
+                <AlertDescription>{queuedMessage ?? "Queued — will sync when online"}</AlertDescription>
               </Alert>
             ) : null}
 
@@ -1032,9 +1189,9 @@ export default function NewCasePage() {
               <p className="text-xs text-muted-foreground">
                 Draft ID keeps retries idempotent if the connection drops.
               </p>
-              <Button type="submit" disabled={create.isPending}>
+              <Button type="submit" disabled={create.isPending || attachmentUploading}>
                 <PaperPlaneTilt data-icon="inline-start" aria-hidden />
-                {create.isPending ? "Saving…" : "Save case"}
+                {create.isPending ? "Saving…" : attachmentUploading ? "Uploading attachments…" : "Save case"}
               </Button>
             </div>
           </form>

@@ -1,14 +1,15 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, MapPin, User, Clock, PaperPlaneTilt, ChatCircleText, Sparkle } from "@phosphor-icons/react"
+import { ArrowLeft, DownloadSimple, MapPin, Paperclip, PaperPlaneTilt, ChatCircleText, Sparkle, Trash, User, Clock } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   Select,
   SelectContent,
@@ -19,12 +20,18 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { CategoryLabel, StatusBadge, UrgencyBadge } from "@/components/case-badges"
 import { useAuth } from "@/lib/auth"
-import { ApiError, aiApi, casesApi, usersApi } from "@/lib/api"
+import { ApiError, aiApi, casesApi, usersApi, type CaseAttachment } from "@/lib/api"
 import { enqueueCaseUpdate, type CaseUpdatePatch } from "@/lib/offline"
 
 function formatDateTime(value?: string | null) {
   if (!value) return "—"
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -42,6 +49,8 @@ export default function CaseDetailPage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [note, setNote] = useState("")
+  const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null)
 
   const isLead = user?.role === "team_lead"
 
@@ -58,6 +67,11 @@ export default function CaseDetailPage() {
   const timelineQuery = useQuery({
     queryKey: ["cases", id, "timeline"],
     queryFn: () => casesApi.timeline(id),
+  })
+
+  const attachmentsQuery = useQuery({
+    queryKey: ["cases", id, "attachments"],
+    queryFn: () => casesApi.attachments(id),
   })
 
   const volunteersQuery = useQuery({
@@ -158,6 +172,29 @@ export default function CaseDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
       void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+    },
+  })
+
+  const uploadAttachmentsMutation = useMutation({
+    mutationFn: (files: File[]) => casesApi.uploadAttachments(id, files),
+    onSuccess: () => {
+      setAttachmentError(null)
+      if (attachmentInputRef.current) attachmentInputRef.current.value = ""
+      void queryClient.invalidateQueries({ queryKey: ["cases", id, "attachments"] })
+    },
+    onError: (error) => {
+      setAttachmentError(error instanceof ApiError ? error.message : "Could not upload attachment(s).")
+    },
+  })
+
+  const deleteAttachmentMutation = useMutation({
+    mutationFn: (attachmentId: string) => casesApi.deleteAttachment(id, attachmentId),
+    onSuccess: () => {
+      setAttachmentError(null)
+      void queryClient.invalidateQueries({ queryKey: ["cases", id, "attachments"] })
+    },
+    onError: (error) => {
+      setAttachmentError(error instanceof ApiError ? error.message : "Could not delete attachment.")
     },
   })
 
@@ -347,6 +384,97 @@ export default function CaseDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Paperclip className="size-4 text-muted-foreground" aria-hidden />
+            Attachments
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={attachmentInputRef}
+              type="file"
+              multiple
+              className="sr-only"
+              aria-label="Upload case attachments"
+              onChange={(event) => {
+                const files = event.target.files ? Array.from(event.target.files) : []
+                if (files.length === 0) return
+                setAttachmentError(null)
+                uploadAttachmentsMutation.mutate(files)
+              }}
+              disabled={uploadAttachmentsMutation.isPending}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => attachmentInputRef.current?.click()}
+              disabled={uploadAttachmentsMutation.isPending}
+            >
+              <Paperclip data-icon="inline-start" aria-hidden />
+              {uploadAttachmentsMutation.isPending ? "Uploading…" : "Upload files"}
+            </Button>
+            <p className="text-xs text-muted-foreground">Photos/docs only. Max 5 MB per file.</p>
+          </div>
+
+          {attachmentError ? (
+            <Alert variant="destructive"><AlertDescription>{attachmentError}</AlertDescription></Alert>
+          ) : null}
+
+          {attachmentsQuery.isLoading ? <LoadingState label="Loading attachments…" /> : null}
+          {attachmentsQuery.isError ? (
+            <ErrorState
+              title="Could not load attachments"
+              description={attachmentsQuery.error instanceof ApiError ? attachmentsQuery.error.message : "Try again in a moment."}
+            />
+          ) : null}
+
+          {!attachmentsQuery.isLoading && !attachmentsQuery.isError && (attachmentsQuery.data?.length ?? 0) === 0 ? (
+            <EmptyState title="No attachments" description="Upload a photo or document for this case." />
+          ) : null}
+
+          <ul className="space-y-2">
+            {attachmentsQuery.data?.map((attachment: CaseAttachment) => (
+              <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{attachment.originalName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatBytes(attachment.sizeBytes)} · {formatDateTime(attachment.createdAt)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    render={<a href={casesApi.attachmentUrl(id, attachment.id)} target="_blank" rel="noreferrer" />}
+                  >
+                    <DownloadSimple data-icon="inline-start" aria-hidden />
+                    Download
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Delete ${attachment.originalName}`}
+                    disabled={deleteAttachmentMutation.isPending}
+                    onClick={() => {
+                      if (window.confirm(`Delete attachment "${attachment.originalName}"?`)) {
+                        deleteAttachmentMutation.mutate(attachment.id)
+                      }
+                    }}
+                  >
+                    <Trash data-icon="inline-start" aria-hidden />
+                    Delete
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

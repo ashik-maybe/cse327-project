@@ -5,6 +5,7 @@ import { aiRoute } from "./routes/ai";
 import { authRoute } from "./routes/auth";
 import { healthRoute } from "./routes/health";
 import { casesRoute } from "./routes/cases";
+import { caseAttachmentsRoute } from "./routes/case-attachments";
 import { dashboardRoute } from "./routes/dashboard";
 import { safetyRoute } from "./routes/safety";
 import { servicePointsRoute } from "./routes/service-points";
@@ -61,6 +62,7 @@ export const app = new Elysia()
   .use(authRoute)
   .use(healthRoute)
   .use(casesRoute)
+  .use(caseAttachmentsRoute)
   .use(dashboardRoute)
   .use(safetyRoute)
   .use(servicePointsRoute)

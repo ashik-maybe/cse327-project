@@ -35,10 +35,11 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
   let res: Response
   try {
+    const isFormData = typeof FormData !== "undefined" && body instanceof FormData
     res = await fetch(`${API_BASE}${path}`, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      headers: body && !isFormData ? { "Content-Type": "application/json" } : undefined,
+      body: body ? (isFormData ? (body as FormData) : JSON.stringify(body)) : undefined,
       credentials: "include",
       signal: controller.signal,
     })
@@ -134,6 +135,16 @@ export type CaseEvent = {
   createdAt: string
 }
 
+export type CaseAttachment = {
+  id: string
+  caseId: string
+  uploadedBy?: string | null
+  originalName: string
+  mimeType: string
+  sizeBytes: number
+  createdAt?: string | null
+}
+
 export const casesApi = {
   list: (params?: Record<string, string | number | boolean | undefined>) => {
     const qs = new URLSearchParams()
@@ -160,6 +171,22 @@ export const casesApi = {
     const suffix = qs.toString() ? `?${qs}` : ""
     return get<{ items: Array<Pick<CaseRecord, "id" | "summary" | "category" | "urgency" | "status" | "locationName" | "latitude" | "longitude" | "contactValue" | "nextContact" | "createdAt">> }>(`/cases/possible-duplicates${suffix}`)
   },
+  attachments: (caseId: string) => get<CaseAttachment[]>(`/cases/${caseId}/attachments`),
+  uploadAttachments: (caseId: string, files: File[]) => {
+    const form = new FormData()
+    for (const file of files) form.append("files", file, file.name)
+    return post<{ items: CaseAttachment[] }>(`/cases/${caseId}/attachments`, form)
+  },
+  attachmentUrl: (caseId: string, attachmentId: string) => `${API_BASE}/cases/${caseId}/attachments/${attachmentId}`,
+  downloadAttachment: async (caseId: string, attachmentId: string) => {
+    const res = await fetch(`${API_BASE}/cases/${caseId}/attachments/${attachmentId}`, { credentials: "include" })
+    if (!res.ok) {
+      const data = await res.json().catch(() => null)
+      throw new ApiError(data?.error?.message ?? "Could not download attachment", data?.error?.code ?? "UNKNOWN", res.status)
+    }
+    return res.blob()
+  },
+  deleteAttachment: (caseId: string, attachmentId: string) => del<{ ok: boolean; id: string }>(`/cases/${caseId}/attachments/${attachmentId}`),
 }
 
 // ---- AI helpers ----

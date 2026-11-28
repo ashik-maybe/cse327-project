@@ -7,7 +7,12 @@ export type KnownErrorCode =
   | "CSRF_REJECTED"
   | "EMAIL_ALREADY_EXISTS"
   | "CASE_CONFLICT"
-  | "SAFETY_REPORT_CONFLICT";
+  | "SAFETY_REPORT_CONFLICT"
+  | "ATTACHMENT_NOT_FOUND"
+  | "ATTACHMENT_INVALID_TYPE"
+  | "ATTACHMENT_TOO_LARGE"
+  | "ATTACHMENT_TOO_MANY"
+  | "ATTACHMENT_REQUIRED";
 
 export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: string }> = {
   UNAUTHORIZED: { status: 401, message: "Authentication required" },
@@ -19,6 +24,11 @@ export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: str
   EMAIL_ALREADY_EXISTS: { status: 409, message: "Email is already registered" },
   CASE_CONFLICT: { status: 409, message: "Case could not be created due to a conflict" },
   SAFETY_REPORT_CONFLICT: { status: 409, message: "Safety report could not be created due to a conflict" },
+  ATTACHMENT_NOT_FOUND: { status: 404, message: "Attachment not found" },
+  ATTACHMENT_INVALID_TYPE: { status: 400, message: "Attachment file type is not supported" },
+  ATTACHMENT_TOO_LARGE: { status: 400, message: "Attachment is too large (max 5 MB per file)" },
+  ATTACHMENT_TOO_MANY: { status: 400, message: "Too many attachments for this case" },
+  ATTACHMENT_REQUIRED: { status: 400, message: "Select at least one file to upload" },
 };
 
 export class AppError extends Error {
