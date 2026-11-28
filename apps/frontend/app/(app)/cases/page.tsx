@@ -124,6 +124,23 @@ export default function CasesPage() {
               {pendingCount} pending
             </span>
           ) : null}
+          <Button
+            variant="outline"
+            onClick={() => {
+              const params = new URLSearchParams()
+              params.set("scope", scope)
+              if (deferredQ) params.set("q", deferredQ)
+              if (status !== "all") params.set("status", status)
+              if (urgency !== "all") params.set("urgency", urgency)
+              if (category !== "all") params.set("category", category)
+              if (assignedTo !== "all") params.set("assignedTo", assignedTo)
+              if (overdue) params.set("overdue", "true")
+              if (stale) params.set("stale", "true")
+              window.open(`/api/cases/export?${params.toString()}`, "_blank", "noopener,noreferrer")
+            }}
+          >
+            Export CSV
+          </Button>
           <Button render={<Link href="/cases/new" />}>
             <Plus data-icon="inline-start" aria-hidden />
             New case

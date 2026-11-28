@@ -395,3 +395,52 @@ export async function findPossibleDuplicateCases(
 
   return { items };
 }
+
+function csvEscape(value: unknown) {
+  const s = value == null ? "" : String(value);
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+export async function exportCasesCsv(filters: {
+  scope?: "mine" | "team";
+  status?: string;
+  urgency?: string;
+  category?: string;
+  assignedTo?: string;
+  createdBy?: string;
+  q?: string;
+  overdue?: boolean;
+  stale?: boolean;
+}, user: User) {
+  const { scope, status, urgency, category, assignedTo, createdBy, q, overdue, stale } = filters;
+  const assignedToResolved = assignedTo === "me" ? user.id : assignedTo;
+  const where = and(
+    accessCondition(user, scope),
+    status ? eq(cases.status, status as any) : undefined,
+    urgency ? eq(cases.urgency, urgency as any) : undefined,
+    category ? eq(cases.category, category as any) : undefined,
+    assignedToResolved ? eq(cases.assignedTo, assignedToResolved) : undefined,
+    createdBy ? eq(cases.createdBy, createdBy) : undefined,
+    overdue ? and(isNotNull(cases.nextContactAt), lt(cases.nextContactAt, new Date()), ne(cases.status, "resolved")) : undefined,
+    stale ? and(lt(cases.updatedAt, staleSince()), ne(cases.status, "resolved")) : undefined,
+    q ? or(ilike(cases.summary, `%${q}%`), ilike(cases.description, `%${q}%`)) : undefined
+  );
+  const rows = await dbClient
+    .select({
+      ...getTableColumns(cases),
+      assigneeName: users.name,
+    })
+    .from(cases)
+    .leftJoin(users, eq(cases.assignedTo, users.id))
+    .where(where)
+    .orderBy(desc(cases.updatedAt))
+    .limit(5000);
+
+  const header = ["id","summary","category","urgency","status","locationName","latitude","longitude","nextContact","nextContactAt","lastContactedAt","assigneeName","assignedTo","createdBy","createdAt","updatedAt","source","aiAssisted"];
+  const lines = [header.join(",")];
+  for (const row of rows) {
+    lines.push(header.map((key) => csvEscape((row as Record<string, unknown>)[key])).join(","));
+  }
+  return lines.join("\n") + "\n";
+}

@@ -2,7 +2,7 @@ import { Elysia, t } from "elysia";
 import { authContext } from "../middleware/auth";
 import { z } from "zod";
 import { createCaseSchema, updateCaseSchema } from "@campbridge/shared";
-import { addCaseNote, createCase, findPossibleDuplicateCases, getCase, listCaseNotes, listCaseTimeline, listCases, markCaseContacted, updateCase } from "../services/case.service";
+import { addCaseNote, createCase, exportCasesCsv, findPossibleDuplicateCases, getCase, listCaseNotes, listCaseTimeline, listCases, markCaseContacted, updateCase } from "../services/case.service";
 import { requireUser } from "../middleware/role";
 
 const caseQuerySchema = z.object({
@@ -99,6 +99,12 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" }).use(authContext)
       longitude: t.Optional(t.Numeric()),
     }),
   })
+  .get("/export", async ({ query, user, set }) => {
+    const csv = await exportCasesCsv(caseQuerySchema.parse(query), requireUser(user));
+    set.headers["content-type"] = "text/csv; charset=utf-8";
+    set.headers["content-disposition"] = `attachment; filename="campbridge-cases-${new Date().toISOString().slice(0,10)}.csv"`;
+    return csv;
+  }, { query: caseQueryT })
   .get("/:id", async ({ params, user, set }) => {
     const { id } = caseParamsSchema.parse(params);
     const record = await getCase(id, requireUser(user));

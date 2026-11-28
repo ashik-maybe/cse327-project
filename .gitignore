@@ -13,3 +13,6 @@ coverage/
 
 skills-lock.json
 .agents/skills
+
+backups/
+apps/backend/data/uploads/

@@ -1,0 +1,11 @@
+CREATE INDEX IF NOT EXISTS "cases_status_idx" ON "cases" USING btree ("status");
+CREATE INDEX IF NOT EXISTS "cases_urgency_idx" ON "cases" USING btree ("urgency");
+CREATE INDEX IF NOT EXISTS "cases_assigned_to_idx" ON "cases" USING btree ("assigned_to");
+CREATE INDEX IF NOT EXISTS "cases_created_by_idx" ON "cases" USING btree ("created_by");
+CREATE INDEX IF NOT EXISTS "cases_updated_at_idx" ON "cases" USING btree ("updated_at");
+CREATE INDEX IF NOT EXISTS "case_notes_case_id_idx" ON "case_notes" USING btree ("case_id");
+CREATE INDEX IF NOT EXISTS "case_attachments_case_id_idx" ON "case_attachments" USING btree ("case_id");
+CREATE INDEX IF NOT EXISTS "safety_reports_status_idx" ON "safety_reports" USING btree ("status");
+CREATE INDEX IF NOT EXISTS "safety_reports_created_by_idx" ON "safety_reports" USING btree ("created_by");
+CREATE INDEX IF NOT EXISTS "safety_reports_assigned_to_idx" ON "safety_reports" USING btree ("assigned_to");
+CREATE INDEX IF NOT EXISTS "service_points_active_category_idx" ON "service_points" USING btree ("is_active","category");
