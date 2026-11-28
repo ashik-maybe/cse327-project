@@ -2,10 +2,10 @@
 
 import L from "leaflet"
 import { useEffect, useRef, type MutableRefObject } from "react"
-import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet"
+import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet"
 import "leaflet/dist/leaflet.css"
 import type { ServicePointRecord } from "@/lib/api"
-import { categoryColor, categoryLabel, directionsUrl } from "./categories"
+import { categoryColor, categoryLabel, directionsUrl, formatDistanceKm } from "./categories"
 
 const CAMP_CENTER: [number, number] = [21.1952, 92.1523]
 
@@ -25,25 +25,33 @@ function markerIcon(color: string, selected = false) {
 function BoundsController({
   points,
   selectedPointId,
+  userLocation,
 }: {
   points: ServicePointRecord[]
   selectedPointId: string | null
+  userLocation: { latitude: number; longitude: number } | null
 }) {
   const map = useMap()
 
   useEffect(() => {
     if (selectedPointId) return
-    if (points.length === 0) {
+    if (points.length === 0 && !userLocation) {
       map.setView(CAMP_CENTER, 14)
       return
     }
-    const bounds = L.latLngBounds(points.map((point) => [point.latitude, point.longitude]))
-    if (points.length === 1) {
+    const coords: [number, number][] = points.map((point) => [point.latitude, point.longitude])
+    if (userLocation) coords.push([userLocation.latitude, userLocation.longitude])
+    if (coords.length === 0) {
+      map.setView(CAMP_CENTER, 14)
+      return
+    }
+    const bounds = L.latLngBounds(coords)
+    if (coords.length === 1) {
       map.setView(bounds.getCenter(), 15)
       return
     }
     map.fitBounds(bounds.pad(0.2), { maxZoom: 16 })
-  }, [map, points, selectedPointId])
+  }, [map, points, selectedPointId, userLocation])
 
   return null
 }
@@ -77,9 +85,11 @@ type ServiceMapProps = {
   points: ServicePointRecord[]
   selectedPointId: string | null
   onSelect: (id: string) => void
+  userLocation?: { latitude: number; longitude: number } | null
+  distanceById?: Record<string, number>
 }
 
-export default function ServiceMap({ points, selectedPointId, onSelect }: ServiceMapProps) {
+export default function ServiceMap({ points, selectedPointId, onSelect, userLocation = null, distanceById = {} }: ServiceMapProps) {
   const markerRefs = useRef<Record<string, L.Marker | null>>({})
 
   return (
@@ -93,8 +103,17 @@ export default function ServiceMap({ points, selectedPointId, onSelect }: Servic
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
-      <BoundsController points={points} selectedPointId={selectedPointId} />
+      <BoundsController points={points} selectedPointId={selectedPointId} userLocation={userLocation} />
       <SelectionController points={points} selectedPointId={selectedPointId} markerRefs={markerRefs} />
+      {userLocation ? (
+        <CircleMarker
+          center={[userLocation.latitude, userLocation.longitude]}
+          radius={8}
+          pathOptions={{ color: "#1d4ed8", fillColor: "#3b82f6", fillOpacity: 0.9, weight: 2 }}
+        >
+          <Popup>You are here</Popup>
+        </CircleMarker>
+      ) : null}
       {points.map((point) => (
         <Marker
           key={point.id}
@@ -116,6 +135,7 @@ export default function ServiceMap({ points, selectedPointId, onSelect }: Servic
               <p>{categoryLabel(point.category)}</p>
               {point.area ? <p>{point.area}</p> : null}
               {point.openingHours ? <p>{point.openingHours}</p> : null}
+              {typeof distanceById[point.id] === "number" ? <p>{formatDistanceKm(distanceById[point.id])} away</p> : null}
               <a href={directionsUrl(point)} target="_blank" rel="noreferrer">
                 Directions
               </a>

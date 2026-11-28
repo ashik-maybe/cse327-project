@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, FloppyDisk, PencilSimple, Plus, X } from "@phosphor-icons/react"
+import { ArrowLeft, Crosshair, FloppyDisk, PencilSimple, Plus, X } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -66,6 +66,8 @@ export default function ManageMapPage() {
   const [formSuccess, setFormSuccess] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [toggleErrorById, setToggleErrorById] = useState<Record<string, string>>({})
+  const [geoError, setGeoError] = useState<string | null>(null)
+  const [geoLoading, setGeoLoading] = useState(false)
 
   const query = useQuery({
     queryKey: ["service-points", "manage"],
@@ -75,6 +77,26 @@ export default function ManageMapPage() {
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ["service-points"] })
+  }
+
+  const useCurrentLocation = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoError("Geolocation is not available in this browser.")
+      return
+    }
+    setGeoError(null)
+    setGeoLoading(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((f) => ({ ...f, latitude: String(Number(pos.coords.latitude.toFixed(6))), longitude: String(Number(pos.coords.longitude.toFixed(6))) }))
+        setGeoLoading(false)
+      },
+      (err) => {
+        setGeoError(err.code === err.PERMISSION_DENIED ? "Location permission was denied." : "Could not get current location.")
+        setGeoLoading(false)
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    )
   }
 
   const saveMutation = useMutation({
@@ -209,6 +231,16 @@ export default function ManageMapPage() {
                 placeholder="08:00-18:00"
                 onChange={(event) => setForm({ ...form, openingHours: event.target.value })}
               />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>Coordinates</Label>
+                <Button type="button" variant="outline" size="xs" onClick={useCurrentLocation} disabled={geoLoading}>
+                  <Crosshair data-icon="inline-start" aria-hidden />
+                  {geoLoading ? "Locating…" : "Use GPS"}
+                </Button>
+              </div>
+              {geoError ? <p className="text-xs text-destructive">{geoError}</p> : null}
             </div>
             <div className="space-y-1">
               <Label htmlFor="latitude">Latitude</Label>
