@@ -145,3 +145,85 @@ export async function listCaseNotes(caseId: string, user: User) {
     .where(eq(caseNotes.caseId, caseId))
     .orderBy(desc(caseNotes.createdAt));
 }
+
+function normalizeText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function summaryTokens(value: string): string[] {
+  return normalizeText(value)
+    .split(" ")
+    .filter((token) => token.length >= 3)
+    .slice(0, 24);
+}
+
+function summaryLooksSimilar(a: string, b: string): boolean {
+  const na = normalizeText(a);
+  const nb = normalizeText(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length >= 12 && (na.includes(nb) || nb.includes(na))) return true;
+  const ta = new Set(summaryTokens(a));
+  const tb = new Set(summaryTokens(b));
+  if (ta.size === 0 || tb.size === 0) return false;
+  let overlap = 0;
+  for (const token of ta) if (tb.has(token)) overlap++;
+  const ratio = overlap / Math.min(ta.size, tb.size);
+  return overlap >= 3 && ratio >= 0.6;
+}
+
+function distanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (v: number) => (v * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export async function findPossibleDuplicateCases(
+  input: { summary?: string; contactValue?: string; latitude?: number; longitude?: number },
+  user: User,
+) {
+  const summary = input.summary?.trim() ?? "";
+  const contactValue = input.contactValue?.trim() ?? "";
+  const hasCoords = typeof input.latitude === "number" && typeof input.longitude === "number";
+  if (!summary && !contactValue && !hasCoords) return { items: [] };
+
+  // Lightweight recent-window check scoped to the same creator.
+  const recent = await dbClient
+    .select({
+      id: cases.id,
+      summary: cases.summary,
+      category: cases.category,
+      urgency: cases.urgency,
+      status: cases.status,
+      locationName: cases.locationName,
+      latitude: cases.latitude,
+      longitude: cases.longitude,
+      contactValue: cases.contactValue,
+      nextContact: cases.nextContact,
+      createdAt: cases.createdAt,
+    })
+    .from(cases)
+    .where(eq(cases.createdBy, user.id))
+    .orderBy(desc(cases.createdAt))
+    .limit(30);
+
+  const normalizedContact = normalizeText(contactValue);
+  const items = recent.filter((candidate) => {
+    if (normalizedContact && normalizeText(candidate.contactValue ?? "") === normalizedContact) return true;
+    if (hasCoords && typeof candidate.latitude === "number" && typeof candidate.longitude === "number") {
+      if (distanceMeters(input.latitude!, input.longitude!, candidate.latitude, candidate.longitude) <= 200) return true;
+    }
+    if (summary && summaryLooksSimilar(summary, candidate.summary)) return true;
+    return false;
+  }).slice(0, 5);
+
+  return { items };
+}

@@ -108,6 +108,9 @@ export type CaseRecord = {
   latitude?: number | null
   longitude?: number | null
   nextContact?: string | null
+  contactChannel?: "phone" | "whatsapp" | "other" | "none" | null
+  contactValue?: string | null
+  contactConsent?: boolean | null
   source?: string
   aiAssisted?: boolean
   aiSource?: string | null
@@ -133,6 +136,15 @@ export const casesApi = {
     patch<CaseRecord>(`/cases/${id}`, input),
   notes: (id: string) => get<Array<{ note: string; createdAt: string; userName?: string }>>(`/cases/${id}/notes`),
   addNote: (id: string, note: string) => post(`/cases/${id}/notes`, { note }),
+  possibleDuplicates: (params: { summary?: string; contactValue?: string; latitude?: number; longitude?: number }) => {
+    const qs = new URLSearchParams()
+    if (params.summary) qs.set("summary", params.summary)
+    if (params.contactValue) qs.set("contactValue", params.contactValue)
+    if (typeof params.latitude === "number") qs.set("latitude", String(params.latitude))
+    if (typeof params.longitude === "number") qs.set("longitude", String(params.longitude))
+    const suffix = qs.toString() ? `?${qs}` : ""
+    return get<{ items: Array<Pick<CaseRecord, "id" | "summary" | "category" | "urgency" | "status" | "locationName" | "latitude" | "longitude" | "contactValue" | "nextContact" | "createdAt">> }>(`/cases/possible-duplicates${suffix}`)
+  },
 }
 
 // ---- AI helpers ----
@@ -176,8 +188,10 @@ export type TriageInput = { text: string }
 export type AnonymizeInput = { text: string; useAi?: boolean }
 
 export const aiApi = {
-  caseIntake: (body: CaseIntakeInput) =>
-    post<CaseIntakeResponse>("/ai/case-intake", body),
+  caseIntake: (
+    body: CaseIntakeInput,
+    options?: { timeoutMs?: number; signal?: AbortSignal },
+  ) => post<CaseIntakeResponse>("/ai/case-intake", body, options),
   triage: (body: TriageInput) => post<TriageResponse>("/ai/triage", body),
   // Accept a legacy bare string too so in-flight callers keep compiling; prefer AnonymizeInput.
   anonymize: (body: AnonymizeInput | string) =>
@@ -188,6 +202,10 @@ export const aiApi = {
 
 export const dashboardApi = {
   summary: () => get<DashboardSummary>("/dashboard/summary"),
+}
+
+export const healthApi = {
+  get: () => get<{ status: string; db: string; ai: "configured" | "fallback" }>("/health"),
 }
 
 export const safetyApi = {

@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { z } from "zod"
 import { createCaseSchema } from "@campbridge/shared"
-import { ArrowLeft, Microphone, PaperPlaneTilt, Sparkle, Stop, Trash } from "@phosphor-icons/react"
+import { ArrowLeft, Crosshair, Microphone, PaperPlaneTilt, Sparkle, Stop, Trash } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ApiError, aiApi, casesApi, type CaseIntakeInput, type CaseIntakeResponse } from "@/lib/api"
+import { ApiError, aiApi, casesApi, healthApi, type CaseIntakeInput, type CaseIntakeResponse } from "@/lib/api"
 import { enqueueCase, newId } from "@/lib/offline"
 import { useAuth } from "@/lib/auth"
 import {
@@ -170,9 +170,15 @@ export default function NewCasePage() {
   const [voiceAudio, setVoiceAudio] = useState<VoiceAudio | null>(null)
   const [recordingSupported, setRecordingSupported] = useState<boolean | null>(null)
   const [recordingUnavailableReason, setRecordingUnavailableReason] = useState<string | null>(null)
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null)
+  const [geoError, setGeoError] = useState<string | null>(null)
+  const [geoLoading, setGeoLoading] = useState(false)
+  const [duplicateWarning, setDuplicateWarning] = useState<Array<{ id: string; summary: string; status: string; createdAt?: string }>>([])
+  const [duplicateConfirmed, setDuplicateConfirmed] = useState(false)
   const recorderRef = useRef<VoiceRecorder | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const audioUrlRef = useRef<string | null>(null)
+  const analyzeAbortRef = useRef<AbortController | null>(null)
 
   const form = useForm<CaseValues>({
     resolver: zodResolver(createCaseSchema),
@@ -184,12 +190,17 @@ export default function NewCasePage() {
       status: "new",
       locationName: "",
       nextContact: "",
+      contactChannel: "none",
+      contactValue: "",
+      contactConsent: false,
       source: "manual",
       aiAssisted: false,
     },
   })
   const category = useWatch({ control: form.control, name: "category" })
   const urgency = useWatch({ control: form.control, name: "urgency" })
+  const contactChannel = useWatch({ control: form.control, name: "contactChannel" }) ?? "none"
+  const contactConsent = useWatch({ control: form.control, name: "contactConsent" }) ?? false
 
   const clearVoiceAudio = () => {
     if (audioUrlRef.current) {
@@ -198,6 +209,12 @@ export default function NewCasePage() {
     }
     setVoiceAudio(null)
   }
+
+  useEffect(() => {
+    void healthApi.get()
+      .then((h) => setAiConfigured(h.ai === "configured"))
+      .catch(() => setAiConfigured(null))
+  }, [])
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -240,11 +257,21 @@ export default function NewCasePage() {
   }
 
   const analyze = useMutation({
-    mutationFn: (input: CaseIntakeInput) => aiApi.caseIntake(input),
+    mutationFn: async (input: CaseIntakeInput) => {
+      if (analyzeAbortRef.current) analyzeAbortRef.current.abort()
+      const controller = new AbortController()
+      analyzeAbortRef.current = controller
+      return aiApi.caseIntake(input, { timeoutMs: 30000, signal: controller.signal })
+    },
     onMutate: () => {
       clearAppliedAi()
     },
     onSuccess: (data, variables) => {
+      if (variables.audioBase64 && data.provider === "fallback") {
+        setVoiceStatus("error")
+        setVoiceError("Audio could not be analyzed reliably. Try a shorter/clearer clip or fill the form manually.")
+        return
+      }
       setAiResult(data)
       setLastIntakeMode(variables.audioBase64 ? "voice" : "text")
       if (variables.audioBase64) {
@@ -256,6 +283,9 @@ export default function NewCasePage() {
       if (variables.audioBase64) {
         setVoiceStatus("error")
       }
+    },
+    onSettled: () => {
+      analyzeAbortRef.current = null
     },
   })
   const analyzeRef = useRef(analyze)
@@ -465,10 +495,45 @@ export default function NewCasePage() {
 
   const handleAnalyzeAudio = () => {
     if (!voiceAudio) return
+    if (!isAudioBase64WithinLimit(voiceAudio.base64, MAX_AUDIO_BASE64_CHARS)) {
+      setVoiceStatus("error")
+      setVoiceError("Audio is too large to analyze (max ~512KB payload). Record a shorter clip or upload a smaller file.")
+      return
+    }
     setVoiceError(null)
     setVoiceStatus("analyzing")
     setLastIntakeMode("voice")
     analyze.mutate({ audioBase64: voiceAudio.base64, audioMimeType: voiceAudio.mimeType })
+  }
+
+  const handleCancelAnalyze = () => {
+    analyzeAbortRef.current?.abort()
+    analyzeAbortRef.current = null
+    if (voiceStatus === "analyzing") setVoiceStatus(voiceAudio ? "ready" : "idle")
+  }
+
+  const handleUseLocation = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoError("Geolocation is not available in this browser.")
+      return
+    }
+    setGeoError(null)
+    setGeoLoading(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        form.setValue("latitude", Number(pos.coords.latitude.toFixed(6)), { shouldValidate: true })
+        form.setValue("longitude", Number(pos.coords.longitude.toFixed(6)), { shouldValidate: true })
+        if (!form.getValues("locationName")?.trim()) {
+          form.setValue("locationName", "Current device location", { shouldValidate: true })
+        }
+        setGeoLoading(false)
+      },
+      (err) => {
+        setGeoError(err.code === err.PERMISSION_DENIED ? "Location permission was denied." : "Could not get current location.")
+        setGeoLoading(false)
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    )
   }
 
   const voiceAnalyzeError = analyze.error && analyze.variables?.audioBase64 ? audioAnalyzeErrorMessage(analyze.error) : null
@@ -512,6 +577,27 @@ export default function NewCasePage() {
   const errorMessage =
     create.error instanceof ApiError ? create.error.message : create.error ? "Could not save the case." : null
 
+  const handleSubmit = async (values: CaseValues) => {
+    if (!duplicateConfirmed) {
+      try {
+        const res = await casesApi.possibleDuplicates({
+          summary: values.summary,
+          contactValue: values.contactValue || undefined,
+          latitude: typeof values.latitude === "number" ? values.latitude : undefined,
+          longitude: typeof values.longitude === "number" ? values.longitude : undefined,
+        })
+        if (res.items.length > 0) {
+          setDuplicateWarning(res.items.map((i) => ({ id: i.id, summary: i.summary, status: i.status, createdAt: i.createdAt })))
+          return
+        }
+      } catch {
+        // Duplicate check is advisory; do not block case creation on check failure.
+      }
+    }
+    setDuplicateWarning([])
+    create.mutate(values)
+  }
+
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div>
@@ -533,6 +619,16 @@ export default function NewCasePage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="space-y-2 rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground">
+            <p>Audio is sent for AI analysis only and is not stored as a file.</p>
+            <p>
+              Supported upload formats: WAV, MP3, WebM, OGG, M4A/MP4. Recording support depends on this browser/device.
+              {recordingSupported === false && recordingUnavailableReason ? ` ${recordingUnavailableReason}` : ""}
+            </p>
+            {aiConfigured === false ? (
+              <p className="text-amber-700">AI endpoint is not configured. Text/sample intake may use fallback; audio analysis needs a configured AI endpoint.</p>
+            ) : null}
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="banglaText">Bangla note</Label>
             <Textarea
@@ -687,11 +783,14 @@ export default function NewCasePage() {
               >
                 {analyze.isPending && lastIntakeMode === "voice" ? "Analyzing audio…" : "Analyze audio"}
               </Button>
-              {voiceAudio ? (
-                <span className="text-xs text-muted-foreground">
-                  Analyze sends this audio for intake. It is not saved with the case.
-                </span>
+              {analyze.isPending && lastIntakeMode === "voice" ? (
+                <Button type="button" size="sm" variant="outline" onClick={handleCancelAnalyze}>
+                  Cancel
+                </Button>
               ) : null}
+              <span className="text-xs text-muted-foreground">
+                Limit: short clip (~512KB max). Use text if audio is long.
+              </span>
             </div>
 
             {voiceError ? (
@@ -740,7 +839,7 @@ export default function NewCasePage() {
         <CardContent>
           <form
             className="space-y-4"
-            onSubmit={form.handleSubmit((values) => create.mutate(values))}
+            onSubmit={form.handleSubmit((values) => void handleSubmit(values))}
             noValidate
           >
             <div className="space-y-1.5">
@@ -817,27 +916,69 @@ export default function NewCasePage() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label>Exact coordinates (optional)</Label>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() =>
-                    setCoordinatesOpen((open) => {
-                      const next = !open
-                      if (!next) {
-                        form.setValue("latitude", undefined, { shouldValidate: true })
-                        form.setValue("longitude", undefined, { shouldValidate: true })
-                      }
-                      return next
-                    })
-                  }
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="contactChannel">Contact channel (optional)</Label>
+                <Select
+                  value={contactChannel}
+                  onValueChange={(value) => value && form.setValue("contactChannel", value as CaseValues["contactChannel"], { shouldValidate: true })}
                 >
-                  {coordinatesOpen ? "Hide" : "Add"}
-                </Button>
+                  <SelectTrigger id="contactChannel" className="w-full">
+                    <SelectValue placeholder="No contact" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No contact</SelectItem>
+                    <SelectItem value="phone">Phone</SelectItem>
+                    <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                    <SelectItem value="other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="contactValue">Contact number/value</Label>
+                <Input id="contactValue" placeholder="Phone/WhatsApp (only if consent)" {...form.register("contactValue")} />
+              </div>
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={Boolean(contactConsent)}
+                onChange={(e) => form.setValue("contactConsent", e.target.checked, { shouldValidate: true })}
+              />
+              <span>
+                Person gave consent to be contacted. <span className="text-muted-foreground">(Do not store contact details without consent.)</span>
+              </span>
+            </label>
+
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label>Exact coordinates (optional)</Label>
+                <div className="flex items-center gap-1">
+                  <Button type="button" variant="outline" size="xs" onClick={() => { setCoordinatesOpen(true); handleUseLocation() }} disabled={geoLoading}>
+                    <Crosshair data-icon="inline-start" aria-hidden />
+                    {geoLoading ? "Locating…" : "Use GPS"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() =>
+                      setCoordinatesOpen((open) => {
+                        const next = !open
+                        if (!next) {
+                          form.setValue("latitude", undefined, { shouldValidate: true })
+                          form.setValue("longitude", undefined, { shouldValidate: true })
+                        }
+                        return next
+                      })
+                    }
+                  >
+                    {coordinatesOpen ? "Hide" : "Add"}
+                  </Button>
+                </div>
+              </div>
+              {geoError ? <p className="text-xs text-destructive">{geoError}</p> : null}
               {coordinatesOpen ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Input
@@ -857,6 +998,23 @@ export default function NewCasePage() {
                 </div>
               ) : null}
             </div>
+
+            {duplicateWarning.length > 0 ? (
+              <Alert variant="destructive">
+                <AlertDescription className="space-y-2">
+                  <p className="font-medium">Possible duplicate case(s) found. Review before saving:</p>
+                  <ul className="list-disc pl-4 text-xs">
+                    {duplicateWarning.map((d) => (
+                      <li key={d.id}>{d.summary} <span className="text-muted-foreground">({d.status})</span></li>
+                    ))}
+                  </ul>
+                  <div className="flex gap-2 pt-1">
+                    <Button type="button" size="sm" variant="outline" onClick={() => { setDuplicateConfirmed(true); setDuplicateWarning([]); void form.handleSubmit((v) => create.mutate(v))() }}>Save anyway</Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setDuplicateWarning([])}>Cancel</Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            ) : null}
 
             {queued ? (
               <Alert>

@@ -3,6 +3,7 @@ import { z } from "zod";
 const caseStatus = z.enum(["new", "in_progress", "referred", "resolved"]);
 const caseUrgency = z.enum(["low", "medium", "high", "critical"]);
 const caseCategory = z.enum(["shelter", "protection", "food", "wash", "health", "other"]);
+const contactChannel = z.enum(["phone", "whatsapp", "other", "none"]);
 
 export const createCaseSchema = z.object({
   clientId: z.string().max(100).optional(),
@@ -15,6 +16,9 @@ export const createCaseSchema = z.object({
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
   nextContact: z.string().max(200).optional(),
+  contactChannel: contactChannel.optional(),
+  contactValue: z.string().max(200).optional(),
+  contactConsent: z.boolean().optional(),
   source: z.enum(["manual", "voice"]).optional(),
   aiAssisted: z.boolean().optional(),
   aiSource: z.string().max(50).optional(),
@@ -33,5 +37,8 @@ export const updateCaseSchema = z.object({
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
   nextContact: z.string().max(200).optional(),
+  contactChannel: contactChannel.optional(),
+  contactValue: z.string().max(200).optional(),
+  contactConsent: z.boolean().optional(),
   assignedTo: z.string().uuid().nullable().optional(),
 });

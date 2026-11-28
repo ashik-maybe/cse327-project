@@ -2,7 +2,7 @@ import { Elysia, t } from "elysia";
 import { authContext } from "../middleware/auth";
 import { z } from "zod";
 import { createCaseSchema, updateCaseSchema } from "@campbridge/shared";
-import { addCaseNote, createCase, getCase, listCaseNotes, listCases, updateCase } from "../services/case.service";
+import { addCaseNote, createCase, findPossibleDuplicateCases, getCase, listCaseNotes, listCases, updateCase } from "../services/case.service";
 import { requireUser } from "../middleware/role";
 
 const caseQuerySchema = z.object({
@@ -41,6 +41,9 @@ const createCaseT = t.Object({
   latitude: t.Optional(t.Numeric()),
   longitude: t.Optional(t.Numeric()),
   nextContact: t.Optional(t.String()),
+  contactChannel: t.Optional(t.String()),
+  contactValue: t.Optional(t.String()),
+  contactConsent: t.Optional(t.Boolean()),
   source: t.Optional(t.String()),
   aiAssisted: t.Optional(t.Boolean()),
   aiSource: t.Optional(t.String()),
@@ -57,6 +60,9 @@ const updateCaseT = t.Object({
   latitude: t.Optional(t.Numeric()),
   longitude: t.Optional(t.Numeric()),
   nextContact: t.Optional(t.String()),
+  contactChannel: t.Optional(t.String()),
+  contactValue: t.Optional(t.String()),
+  contactConsent: t.Optional(t.Boolean()),
   assignedTo: t.Optional(t.String()),
 });
 
@@ -70,6 +76,23 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" }).use(authContext)
     const current = requireUser(user);
     return createCase(createCaseSchema.parse(body), current.id);
   }, { body: createCaseT })
+  .get("/possible-duplicates", ({ query, user }) => {
+    const current = requireUser(user);
+    const input = z.object({
+      summary: z.string().max(2000).optional(),
+      contactValue: z.string().max(200).optional(),
+      latitude: z.coerce.number().min(-90).max(90).optional(),
+      longitude: z.coerce.number().min(-180).max(180).optional(),
+    }).parse(query);
+    return findPossibleDuplicateCases(input, current);
+  }, {
+    query: t.Object({
+      summary: t.Optional(t.String()),
+      contactValue: t.Optional(t.String()),
+      latitude: t.Optional(t.Numeric()),
+      longitude: t.Optional(t.Numeric()),
+    }),
+  })
   .get("/:id", async ({ params, user, set }) => {
     const { id } = caseParamsSchema.parse(params);
     const record = await getCase(id, requireUser(user));

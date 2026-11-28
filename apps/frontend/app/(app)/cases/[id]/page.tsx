@@ -242,6 +242,8 @@ export default function CaseDetailPage() {
                 </span>
               </Field>
               <Field label="Next contact">{item.nextContact || "Not specified"}</Field>
+              <Field label="Contact channel">{item.contactChannel && item.contactChannel !== "none" ? item.contactChannel : "Not specified"}</Field>
+              <Field label="Contact value">{item.contactConsent && item.contactValue ? item.contactValue : item.contactValue ? "Hidden (no consent)" : "Not specified"}</Field>
               <Field label="Source">{item.source === "voice" ? "Voice intake" : "Manual entry"}</Field>
               <Field label="AI assisted">{item.aiAssisted ? `Yes (${item.aiSource ?? "AI"})` : "No"}</Field>
               <Field label="Created">{formatDateTime(item.createdAt)}</Field>

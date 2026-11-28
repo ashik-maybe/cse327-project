@@ -33,7 +33,23 @@ export const aiRoute = new Elysia({ prefix: "/api/ai" }).use(authContext)
       }
       if (message === "AUDIO_FORMAT_UNSUPPORTED") {
         set.status = 400;
-        return { error: { message: "Audio intake supports wav, mp3, webm, ogg, mp4, or m4a audio; use banglaText or sampleId", code: "VALIDATION_ERROR" } };
+        return { error: { message: "Audio intake supports wav, mp3, webm, ogg, mp4, or m4a audio; use banglaText or sampleId", code: "AUDIO_FORMAT_UNSUPPORTED" } };
+      }
+      if (message === "AUDIO_TIMEOUT") {
+        set.status = 408;
+        return { error: { message: "Audio analysis timed out. Try a shorter clip or try again.", code: "TIMEOUT" } };
+      }
+      if (message === "AUDIO_RATE_LIMITED") {
+        set.status = 429;
+        return { error: { message: "Too many AI requests. Wait a moment and try again.", code: "RATE_LIMITED" } };
+      }
+      if (message === "AUDIO_NETWORK_ERROR") {
+        set.status = 502;
+        return { error: { message: "Could not reach the AI service for audio analysis. Try again.", code: "NETWORK_ERROR" } };
+      }
+      if (message === "AUDIO_TRANSCRIPTION_FAILED") {
+        set.status = 502;
+        return { error: { message: "Audio could not be analyzed. Try a shorter or clearer clip, or fill the form manually.", code: "AUDIO_TRANSCRIPTION_FAILED" } };
       }
       throw error;
     }

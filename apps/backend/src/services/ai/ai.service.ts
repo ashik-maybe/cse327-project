@@ -89,14 +89,15 @@ export async function caseIntake(input: CaseIntakeInput) {
       };
     } catch (error) {
       if (error instanceof Error && error.message === "AUDIO_FORMAT_UNSUPPORTED") throw error;
-      return {
-        englishSummary: "Audio received but could not be transcribed; please capture a text note.",
-        category: "other",
-        urgency: "medium",
-        nextContact: "Camp CFM Desk",
-        originalText: "",
-        provider: "fallback" as const,
-      };
+      const msg = error instanceof Error ? error.message : "";
+      const name = error instanceof Error ? error.name : "";
+      if (name === "TimeoutError" || name === "AbortError" || msg.toLowerCase().includes("timeout")) {
+        throw new Error("AUDIO_TIMEOUT");
+      }
+      if (msg === "AI_HTTP_429") throw new Error("AUDIO_RATE_LIMITED");
+      if (msg.startsWith("AI_HTTP_")) throw new Error("AUDIO_TRANSCRIPTION_FAILED");
+      if (error instanceof TypeError) throw new Error("AUDIO_NETWORK_ERROR");
+      throw new Error("AUDIO_TRANSCRIPTION_FAILED");
     }
   }
 
