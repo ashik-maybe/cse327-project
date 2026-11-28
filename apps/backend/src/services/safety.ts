@@ -1,12 +1,11 @@
 import { and, count, desc, eq } from "drizzle-orm";
 import { dbClient } from "../db/client";
-import { safetyReports } from "../db/schema";
+import { safetyReports, safetyEvents, users } from "../db/schema";
 import { AppError } from "../utils/errors";
 
 type User = { id: string; role: string };
+type SafetyStatus = "new" | "acknowledged" | "in_progress" | "needs_follow_up" | "resolved" | "safe";
 
-// Omit the stored original text entirely for team leads (lead sees anonymized only).
-// Volunteers keep originalDescription only on their own reports with storeOriginal=true.
 type SafetyReportRow = typeof safetyReports.$inferSelect;
 type SafetyReportView = Omit<SafetyReportRow, "originalDescription" | "storeOriginal"> &
   Partial<Pick<SafetyReportRow, "originalDescription" | "storeOriginal">>;
@@ -20,13 +19,23 @@ function toView(record: SafetyReportRow, user: User): SafetyReportView {
   return record;
 }
 
+async function recordSafetyEvent(input: { safetyReportId: string; actorUserId: string; type: string; message?: string; details?: unknown }) {
+  await dbClient.insert(safetyEvents).values({
+    safetyReportId: input.safetyReportId,
+    actorUserId: input.actorUserId,
+    type: input.type,
+    message: input.message,
+    details: input.details === undefined ? undefined : JSON.stringify(input.details),
+  });
+}
+
 export async function listSafetyReports(filters: { status?: string; urgency?: string; page?: number; limit?: number }, user: User) {
   const { status, urgency, page = 1, limit = 20 } = filters;
   const visibility = user.role === "team_lead" ? undefined : eq(safetyReports.createdBy, user.id);
   const where = and(
     visibility,
-    status ? eq(safetyReports.status, status as typeof safetyReports.status.enumValues[number]) : undefined,
-    urgency ? eq(safetyReports.urgency, urgency as typeof safetyReports.urgency.enumValues[number]) : undefined
+    status ? eq(safetyReports.status, status as SafetyStatus) : undefined,
+    urgency ? eq(safetyReports.urgency, urgency as "low" | "medium" | "high" | "critical") : undefined
   );
   const [{ total }] = await dbClient.select({ total: count() }).from(safetyReports).where(where);
   const rows = await dbClient.select().from(safetyReports).where(where).orderBy(desc(safetyReports.createdAt)).limit(limit).offset((page - 1) * limit);
@@ -45,10 +54,12 @@ export async function createSafetyReport(input: typeof safetyReports.$inferInser
     .values({ ...input, clientId, createdBy: user.id })
     .onConflictDoNothing({ target: [safetyReports.createdBy, safetyReports.clientId] })
     .returning();
-  if (record) return toView(record, user);
-  const existing = clientId ? await findSafetyReportByClientId(clientId, user.id) : null;
-  if (existing) return toView(existing, user);
-  throw new AppError("SAFETY_REPORT_CONFLICT");
+  const finalRecord = record ?? (clientId ? await findSafetyReportByClientId(clientId, user.id) : null);
+  if (!finalRecord) throw new AppError("SAFETY_REPORT_CONFLICT");
+  if (record) {
+    await recordSafetyEvent({ safetyReportId: record.id, actorUserId: user.id, type: "safety_created", message: "Safety report created" });
+  }
+  return toView(finalRecord, user);
 }
 
 async function findSafetyReportByClientId(clientId: string, userId: string) {
@@ -67,8 +78,52 @@ export async function getSafetyReport(id: string, user: User) {
   return toView(record, user);
 }
 
-export async function updateSafetyReportStatus(id: string, status: "new" | "acknowledged" | "resolved", user: User) {
+export async function updateSafetyReport(id: string, input: { status?: SafetyStatus; assignedTo?: string | null; needsFollowUp?: boolean; responseChecklist?: Array<{ label: string; done: boolean }> }, user: User) {
   if (user.role !== "team_lead") throw new Error("FORBIDDEN");
-  const [record] = await dbClient.update(safetyReports).set({ status }).where(eq(safetyReports.id, id)).returning();
-  return record ? toView(record, user) : null;
+  const [existing] = await dbClient.select().from(safetyReports).where(eq(safetyReports.id, id)).limit(1);
+  if (!existing) return null;
+  const [record] = await dbClient.update(safetyReports).set({
+    ...(input.status ? { status: input.status } : {}),
+    ...(input.assignedTo !== undefined ? { assignedTo: input.assignedTo } : {}),
+    ...(input.needsFollowUp !== undefined ? { needsFollowUp: input.needsFollowUp } : {}),
+    ...(input.responseChecklist !== undefined ? { responseChecklist: JSON.stringify(input.responseChecklist) } : {}),
+    updatedAt: new Date(),
+  }).where(eq(safetyReports.id, id)).returning();
+  if (!record) return null;
+  if (input.status && input.status !== existing.status) {
+    await recordSafetyEvent({ safetyReportId: id, actorUserId: user.id, type: "status_changed", message: `Status changed to ${input.status}`, details: { from: existing.status, to: input.status } });
+  }
+  if (input.assignedTo !== undefined && input.assignedTo !== existing.assignedTo) {
+    await recordSafetyEvent({ safetyReportId: id, actorUserId: user.id, type: input.assignedTo ? "assigned" : "unassigned", message: input.assignedTo ? "Report assigned" : "Report unassigned", details: { assignedTo: input.assignedTo } });
+  }
+  if (input.needsFollowUp !== undefined && input.needsFollowUp !== existing.needsFollowUp) {
+    await recordSafetyEvent({ safetyReportId: id, actorUserId: user.id, type: "follow_up_changed", message: input.needsFollowUp ? "Marked needs follow-up" : "Follow-up cleared" });
+  }
+  if (input.responseChecklist !== undefined) {
+    await recordSafetyEvent({ safetyReportId: id, actorUserId: user.id, type: "checklist_updated", message: "Response checklist updated" });
+  }
+  return toView(record, user);
 }
+
+export async function listSafetyEvents(id: string, user: User) {
+  const report = await getSafetyReport(id, user);
+  if (!report) return null;
+  const rows = await dbClient
+    .select({
+      id: safetyEvents.id,
+      safetyReportId: safetyEvents.safetyReportId,
+      actorUserId: safetyEvents.actorUserId,
+      actorName: users.name,
+      type: safetyEvents.type,
+      message: safetyEvents.message,
+      details: safetyEvents.details,
+      createdAt: safetyEvents.createdAt,
+    })
+    .from(safetyEvents)
+    .leftJoin(users, eq(safetyEvents.actorUserId, users.id))
+    .where(eq(safetyEvents.safetyReportId, id))
+    .orderBy(desc(safetyEvents.createdAt));
+  return rows.map((r) => ({ ...r, details: r.details ? safeJson(r.details) : null }));
+}
+
+function safeJson(v: string) { try { return JSON.parse(v); } catch { return v; } }

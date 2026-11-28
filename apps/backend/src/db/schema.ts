@@ -71,16 +71,30 @@ export const safetyReports = pgTable("safety_reports", {
   id: uuid("id").primaryKey().defaultRandom(),
   clientId: text("client_id"),
   createdBy: uuid("created_by").references(() => users.id),
+  assignedTo: uuid("assigned_to").references(() => users.id),
   incidentType: text("incident_type", { enum: ["threat", "harassment", "other"] }).notNull(),
   anonymizedDescription: text("anonymized_description").notNull(),
   originalDescription: text("original_description"),
   storeOriginal: boolean("store_original").default(false),
   approximateLocation: text("approximate_location"),
   urgency: text("urgency", { enum: ["low", "medium", "high", "critical"] }).notNull(),
-  status: text("status", { enum: ["new", "acknowledged", "resolved"] }).default("new"),
+  status: text("status", { enum: ["new", "acknowledged", "in_progress", "needs_follow_up", "resolved", "safe"] }).default("new"),
+  needsFollowUp: boolean("needs_follow_up").default(false),
+  responseChecklist: text("response_checklist"),
   occurredAt: timestamp("occurred_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 }, (t) => ({ uniqSafetyClient: uniqueIndex("safety_created_by_client_id").on(t.createdBy, t.clientId) }));
+
+export const safetyEvents = pgTable("safety_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  safetyReportId: uuid("safety_report_id").references(() => safetyReports.id).notNull(),
+  actorUserId: uuid("actor_user_id").references(() => users.id),
+  type: text("type").notNull(),
+  message: text("message"),
+  details: text("details"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
 
 export const servicePoints = pgTable("service_points", {
   id: uuid("id").primaryKey().defaultRandom(),

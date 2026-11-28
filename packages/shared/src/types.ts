@@ -18,8 +18,12 @@ export type SafetyRecord = {
   storeOriginal?: boolean;
   approximateLocation?: string | null;
   urgency: "low" | "medium" | "high" | "critical";
-  status: "new" | "acknowledged" | "resolved";
+  status: "new" | "acknowledged" | "in_progress" | "needs_follow_up" | "resolved" | "safe";
+  assignedTo?: string | null;
+  needsFollowUp?: boolean | null;
+  responseChecklist?: string | null;
   createdAt: string;
+  updatedAt?: string | null;
   createdBy?: string | null;
 };
 

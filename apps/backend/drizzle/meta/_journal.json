@@ -43,6 +43,13 @@
       "when": 1796390738356,
       "tag": "0005_case_handover_timeline",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1770000000006,
+      "tag": "0006_safety_workflow",
+      "breakpoints": true
     }
   ]
 }

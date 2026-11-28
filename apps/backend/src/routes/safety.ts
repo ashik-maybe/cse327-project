@@ -3,10 +3,10 @@ import { authContext } from "../middleware/auth";
 import { z } from "zod";
 import { createSafetySchema, updateSafetySchema } from "@campbridge/shared";
 import { requireUser } from "../middleware/role";
-import { createSafetyReport, getSafetyReport, listSafetyReports, updateSafetyReportStatus } from "../services/safety";
+import { createSafetyReport, getSafetyReport, listSafetyEvents, listSafetyReports, updateSafetyReport } from "../services/safety";
 
 const safetyQuerySchema = z.object({
-  status: z.enum(["new", "acknowledged", "resolved"]).optional(),
+  status: z.enum(["new", "acknowledged", "in_progress", "needs_follow_up", "resolved", "safe"]).optional(),
   urgency: z.enum(["low", "medium", "high", "critical"]).optional(),
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -58,9 +58,18 @@ export const safetyRoute = new Elysia({ prefix: "/api/safety" }).use(authContext
     }
     return record;
   })
+  .get("/:id/events", async ({ params, user, set }) => {
+    const { id } = safetyParamsSchema.parse(params);
+    const items = await listSafetyEvents(id, requireUser(user));
+    if (!items) {
+      set.status = 404;
+      return { error: { message: "Safety report not found", code: "NOT_FOUND" } };
+    }
+    return items;
+  })
   .patch("/:id", async ({ params, body, user, set }) => {
     const { id } = safetyParamsSchema.parse(params);
-    const record = await updateSafetyReportStatus(id, updateSafetySchema.parse(body).status, requireUser(user));
+    const record = await updateSafetyReport(id, updateSafetySchema.parse(body), requireUser(user));
     if (!record) {
       set.status = 404;
       return { error: { message: "Safety report not found", code: "NOT_FOUND" } };

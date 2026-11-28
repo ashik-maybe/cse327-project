@@ -17,7 +17,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatDateTime } from "@/components/states"
 
-const SAFETY_STATUSES = ["new", "acknowledged", "resolved"] as const
+const SAFETY_STATUSES = ["new", "acknowledged", "in_progress", "needs_follow_up", "resolved", "safe"] as const
 
 export default function SafetyPage() {
   const { user } = useAuth()
@@ -31,6 +31,15 @@ export default function SafetyPage() {
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: SafetyRecord["status"] }) =>
       safetyApi.updateStatus(id, status),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["safety"] })
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
+    },
+  })
+
+  const quickAction = useMutation({
+    mutationFn: ({ id, input }: { id: string; input: { status?: SafetyRecord["status"]; needsFollowUp?: boolean } }) =>
+      safetyApi.update(id, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["safety"] })
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
@@ -87,27 +96,31 @@ export default function SafetyPage() {
                 <p className="text-sm text-muted-foreground capitalize">Urgency: {report.urgency}</p>
                 <p className="text-xs text-muted-foreground">{formatDateTime(report.createdAt)}</p>
                 {isLead ? (
-                  <div className="pt-1">
+                  <div className="space-y-2 pt-1">
                     <Select
                       value={report.status}
                       onValueChange={(value) =>
                         updateStatus.mutate({ id: report.id, status: value as SafetyRecord["status"] })
                       }
                     >
-                      <SelectTrigger aria-label="Report status" className="w-full" disabled={updateStatus.isPending}>
+                      <SelectTrigger aria-label="Report status" className="w-full" disabled={updateStatus.isPending || quickAction.isPending}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         {SAFETY_STATUSES.map((status) => (
                           <SelectItem key={status} value={status} className="capitalize">
-                            {status}
+                            {status.replaceAll("_", " ")}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="xs" variant="outline" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "safe", needsFollowUp: false } })}>Mark safe</Button>
+                      <Button size="xs" variant="outline" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "needs_follow_up", needsFollowUp: true } })}>Needs follow-up</Button>
+                    </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground capitalize">Status: {report.status}</p>
+                  <p className="text-xs text-muted-foreground capitalize">Status: {report.status.replaceAll("_", " ")}</p>
                 )}
               </CardContent>
             </Card>

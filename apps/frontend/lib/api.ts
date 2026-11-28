@@ -241,7 +241,10 @@ export const safetyApi = {
     approximateLocation?: string
     urgency: SafetyRecord["urgency"]
   }) => post<SafetyRecord>("/safety", input),
+  update: (id: string, input: { status?: SafetyRecord["status"]; assignedTo?: string | null; needsFollowUp?: boolean; responseChecklist?: Array<{ label: string; done: boolean }> }) =>
+    patch<SafetyRecord>(`/safety/${id}`, input),
   updateStatus: (id: string, status: SafetyRecord["status"]) => patch<SafetyRecord>(`/safety/${id}`, { status }),
+  events: (id: string) => get<Array<{ id: string; type: string; message?: string | null; createdAt: string; actorName?: string | null }>>(`/safety/${id}/events`),
 }
 
 export const servicePointsApi = {
