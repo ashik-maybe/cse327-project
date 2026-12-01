@@ -124,7 +124,7 @@ describe("oauth start routes", () => {
     setMisconfiguredOAuth();
     const res = await callRaw("/api/auth/oauth/google/start?returnTo=/cases");
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Google+login+is+not+configured.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_not_configured");
     // No pending oauth cookie should be issued.
     expect(res.setCookie ?? "").not.toContain(`${OAUTH_COOKIE}=`);
   });
@@ -133,10 +133,24 @@ describe("oauth start routes", () => {
     setMisconfiguredOAuth();
     const res = await callRaw("/api/auth/oauth/facebook/start?returnTo=/cases");
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Facebook+login+is+not+configured.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_not_configured");
     expect(res.setCookie ?? "").not.toContain(`${OAUTH_COOKIE}=`);
   });
 
+
+  test("facebook start sanitizes unsafe returnTo", async () => {
+    setConfiguredFacebook();
+    const res = await callRaw("/api/auth/oauth/facebook/start?returnTo=//evil.com");
+    expect(res.status).toBe(302);
+    const location = new URL(res.location!);
+    expect(location.origin).toBe("https://www.facebook.com");
+    const setCookie = res.setCookie ?? "";
+    const m = setCookie.match(new RegExp(`${OAUTH_COOKIE}=([^;]+)`));
+    expect(m?.[1]).toBeTruthy();
+    // decodePending is exported; pending returnTo should fall back safely
+    const pending = decodePending(decodeURIComponent(m![1]!));
+    expect(pending?.returnTo).toBe("/dashboard");
+  });
   test("facebook start redirects to provider and sets signed pending cookie when configured", async () => {
     setConfiguredFacebook();
     const res = await callRaw("/api/auth/oauth/facebook/start?returnTo=/cases?tab=mine");
@@ -173,7 +187,7 @@ describe("oauth start routes", () => {
     globalThis.fetch = mock(async () => new Response("bad gateway", { status: 502 })) as unknown as typeof fetch;
     const res = await callRaw("/api/auth/oauth/google/start?returnTo=/cases");
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Google+login+is+temporarily+unavailable.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_temporarily_unavailable");
     // pending cookie cleared on failure
     const setCookie = (res.setCookie ?? "").toLowerCase();
     expect(setCookie).toContain(`${OAUTH_COOKIE.toLowerCase()}=`);
@@ -198,14 +212,14 @@ describe("oauth callback state/cookie handling", () => {
   test("google callback without pending cookie redirects to safe error and clears cookie", async () => {
     const res = await callRaw("/api/auth/oauth/google/callback?code=abc&state=state-123");
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Google+login+session+expired.+Please+try+again.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
   });
 
   test("facebook callback without pending cookie redirects to safe error and clears cookie", async () => {
     const res = await callRaw("/api/auth/oauth/facebook/callback?code=abc&state=state-123");
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Facebook+login+session+expired.+Please+try+again.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
   });
 
@@ -213,7 +227,7 @@ describe("oauth callback state/cookie handling", () => {
     const cookie = makePendingCookie("facebook", { state: "state-123" });
     const res = await callRaw("/api/auth/oauth/google/callback?code=abc&state=state-123", cookie);
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Google+login+session+expired.+Please+try+again.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
   });
 
@@ -221,7 +235,7 @@ describe("oauth callback state/cookie handling", () => {
     const cookie = makePendingCookie("google", { state: "state-123" });
     const res = await callRaw("/api/auth/oauth/facebook/callback?code=abc&state=state-123", cookie);
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Facebook+login+session+expired.+Please+try+again.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
   });
 
@@ -229,7 +243,7 @@ describe("oauth callback state/cookie handling", () => {
     const cookie = makePendingCookie("google", { state: "state-123", exp: Date.now() - 1000 });
     const res = await callRaw("/api/auth/oauth/google/callback?code=abc&state=state-123", cookie);
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Google+login+session+expired.+Please+try+again.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
   });
 
@@ -238,7 +252,7 @@ describe("oauth callback state/cookie handling", () => {
     const tampered = good.replace(/.$/, (c) => (c === "a" ? "b" : "a"));
     const res = await callRaw("/api/auth/oauth/facebook/callback?code=abc&state=state-123", tampered);
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Facebook+login+session+expired.+Please+try+again.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
   });
 
@@ -247,9 +261,8 @@ describe("oauth callback state/cookie handling", () => {
     const cookie = makePendingCookie("facebook", { state: "expected-state" });
     const res = await callRaw("/api/auth/oauth/facebook/callback?code=abc&state=wrong-state", cookie);
     expect(res.status).toBe(302);
-    // state mismatch is surfaced as a safe generic failure (no raw provider/internal leak)
-    expect(res.location).toContain("http://localhost:3000/login?error=");
-    expect(res.location).toContain("Facebook+login+failed");
+    // state mismatch is surfaced as a safe stable error code (no raw provider/internal leak)
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
   });
 
@@ -261,7 +274,7 @@ describe("oauth callback state/cookie handling", () => {
       cookie,
     );
     expect(res.status).toBe(302);
-    expect(res.location).toBe("http://localhost:3000/login?error=Facebook+login+was+cancelled.");
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_cancelled");
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
   });
 });
@@ -322,7 +335,7 @@ describe("facebook callback (mocked provider)", () => {
     const res = await callRaw("/api/auth/oauth/facebook/callback?code=code-1&state=s1", cookie);
     expect(res.status).toBe(302);
     expect(res.location).toBe(
-      "http://localhost:3000/login?error=Facebook+account+did+not+provide+a+usable+email.+Use+Google+or+email%2Fpassword.",
+      "http://localhost:3000/login?error=oauth_email_missing",
     );
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
 
@@ -345,7 +358,7 @@ describe("facebook callback (mocked provider)", () => {
     const res = await callRaw("/api/auth/oauth/facebook/callback?code=code-2&state=s2", cookie);
     expect(res.status).toBe(302);
     expect(res.location).toBe(
-      "http://localhost:3000/login?error=An+account+with+this+email+already+exists.+Sign+in+with+Google+or+email%2Fpassword%2C+then+link+Facebook+later.",
+      "http://localhost:3000/login?error=oauth_facebook_email_conflict",
     );
 
     const links = await testDb.select().from(oauthAccounts);
@@ -528,7 +541,7 @@ describe("resolveGoogleUser (direct, no network)", () => {
 
     await expect(
       resolveGoogleUser({ sub: "google-sub-disabled", email: "disabled@example.com", email_verified: true }),
-    ).rejects.toThrow("ACCOUNT_DISABLED");
+    ).rejects.toThrow("Account is disabled");
   });
 });
 

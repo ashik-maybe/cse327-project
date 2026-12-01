@@ -132,9 +132,9 @@ function safeReturnTo(value: unknown) {
   }
 }
 
-function loginErrorRedirect(message: string) {
+function loginErrorRedirect(code: string) {
   const url = new URL("/login", env.appBaseUrl);
-  url.searchParams.set("error", message);
+  url.searchParams.set("error", code);
   return url.toString();
 }
 
@@ -220,7 +220,7 @@ export async function resolveGoogleUser(claims: {
     if (!link) return null;
     const [linkedUser] = await dbClient.select().from(users).where(eq(users.id, link.userId)).limit(1);
     if (!linkedUser) throw new Error("INVALID_CREDENTIALS");
-    if (linkedUser.isDisabled) throw new Error("ACCOUNT_DISABLED");
+    if (linkedUser.isDisabled) throw new AppError("ACCOUNT_DISABLED");
     await dbClient
       .update(oauthAccounts)
       .set({
@@ -244,7 +244,7 @@ export async function resolveGoogleUser(claims: {
       if (existingLink) {
         const [linkedUser] = await tx.select().from(users).where(eq(users.id, existingLink.userId)).limit(1);
         if (!linkedUser) throw new Error("INVALID_CREDENTIALS");
-        if (linkedUser.isDisabled) throw new Error("ACCOUNT_DISABLED");
+        if (linkedUser.isDisabled) throw new AppError("ACCOUNT_DISABLED");
 
         await tx
           .update(oauthAccounts)
@@ -269,7 +269,7 @@ export async function resolveGoogleUser(claims: {
         .where(eq(sql`lower(${users.email})`, email))
         .limit(1);
       if (existingUser) {
-        if (existingUser.isDisabled) throw new Error("ACCOUNT_DISABLED");
+        if (existingUser.isDisabled) throw new AppError("ACCOUNT_DISABLED");
 
         const [conflictingLink] = await tx
           .select({ id: oauthAccounts.id, providerAccountId: oauthAccounts.providerAccountId })
@@ -334,7 +334,7 @@ export async function resolveGoogleUser(claims: {
         .where(eq(sql`lower(${users.email})`, email))
         .limit(1);
       if (existingUser) {
-        if (existingUser.isDisabled) throw new Error("ACCOUNT_DISABLED");
+        if (existingUser.isDisabled) throw new AppError("ACCOUNT_DISABLED");
         const [userLink] = await dbClient
           .select({ providerAccountId: oauthAccounts.providerAccountId })
           .from(oauthAccounts)
@@ -398,7 +398,7 @@ export async function resolveFacebookUser(profile: { id: string; email?: string 
     if (!link) return null;
     const [linkedUser] = await dbClient.select().from(users).where(eq(users.id, link.userId)).limit(1);
     if (!linkedUser) throw new Error("INVALID_CREDENTIALS");
-    if (linkedUser.isDisabled) throw new Error("ACCOUNT_DISABLED");
+    if (linkedUser.isDisabled) throw new AppError("ACCOUNT_DISABLED");
     await dbClient
       .update(oauthAccounts)
       .set({
@@ -423,7 +423,7 @@ export async function resolveFacebookUser(profile: { id: string; email?: string 
       if (existingLink) {
         const [linkedUser] = await tx.select().from(users).where(eq(users.id, existingLink.userId)).limit(1);
         if (!linkedUser) throw new Error("INVALID_CREDENTIALS");
-        if (linkedUser.isDisabled) throw new Error("ACCOUNT_DISABLED");
+        if (linkedUser.isDisabled) throw new AppError("ACCOUNT_DISABLED");
 
         await tx
           .update(oauthAccounts)
@@ -507,41 +507,31 @@ function oauthErrorCode(error: unknown) {
   return null;
 }
 
-function oauthFailureMessage(provider: OAuthProvider, error: unknown) {
+function oauthFailureCode(_provider: OAuthProvider, error: unknown) {
   const code = oauthErrorCode(error);
-  if (code) {
-    switch (code) {
-      case "ACCOUNT_DISABLED":
-        return "Your account is disabled.";
-      case "OAUTH_EMAIL_NOT_VERIFIED":
-        return "Google account email is not verified.";
-      case "OAUTH_LINK_CONFLICT":
-        return "This account is already linked to a different Google account.";
-      case "OAUTH_INVALID_PROFILE":
-        return provider === "facebook"
-          ? "Facebook login could not be completed."
-          : "Google login could not be completed.";
-      case "GOOGLE_OAUTH_NOT_CONFIGURED":
-        return "Google login is not configured.";
-      case "FACEBOOK_OAUTH_NOT_CONFIGURED":
-        return "Facebook login is not configured.";
-      case "OAUTH_FACEBOOK_EMAIL_REQUIRED":
-        return "Facebook account did not provide a usable email. Use Google or email/password.";
-      case "OAUTH_FACEBOOK_EMAIL_CONFLICT":
-        return "An account with this email already exists. Sign in with Google or email/password, then link Facebook later.";
-      case "OAUTH_CANCELLED":
-        return "Facebook login was cancelled.";
-      case "INVALID_CREDENTIALS":
-        return provider === "facebook"
-          ? "Facebook login could not be completed."
-          : "Google login could not be completed.";
-      default:
-        break;
-    }
+  switch (code) {
+    case "ACCOUNT_DISABLED":
+      return "oauth_account_disabled";
+    case "OAUTH_EMAIL_NOT_VERIFIED":
+      return "oauth_unverified_email";
+    case "OAUTH_LINK_CONFLICT":
+      return "oauth_link_conflict";
+    case "OAUTH_FACEBOOK_EMAIL_REQUIRED":
+      return "oauth_email_missing";
+    case "OAUTH_FACEBOOK_EMAIL_CONFLICT":
+      return "oauth_facebook_email_conflict";
+    case "OAUTH_CANCELLED":
+      return "oauth_cancelled";
+    case "OAUTH_STATE_MISMATCH":
+      return "oauth_state_invalid";
+    case "GOOGLE_OAUTH_NOT_CONFIGURED":
+    case "FACEBOOK_OAUTH_NOT_CONFIGURED":
+      return "oauth_not_configured";
+    case "OAUTH_INVALID_PROFILE":
+    case "INVALID_CREDENTIALS":
+    default:
+      return "oauth_failed";
   }
-  return provider === "facebook"
-    ? "Facebook login failed. Please try again."
-    : "Google login failed. Please try again.";
 }
 
 async function readJsonResponse<T>(response: Response): Promise<T> {
@@ -602,7 +592,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
     "/oauth/google/start",
     async ({ query, set, cookie }) => {
       if (!googleConfigReady()) {
-        const __redirectUrl = loginErrorRedirect("Google login is not configured.");
+        const __redirectUrl = loginErrorRedirect("oauth_not_configured");
       set.status = 302;
       set.headers["location"] = __redirectUrl;
       set.redirect = __redirectUrl;
@@ -643,7 +633,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       } catch (error) {
         console.error("Google OAuth start failed", error);
         clearPendingOAuthCookie(cookie as CookieJar, set);
-        const __redirectUrl = loginErrorRedirect("Google login is temporarily unavailable.");
+        const __redirectUrl = loginErrorRedirect("oauth_temporarily_unavailable");
       set.status = 302;
       set.headers["location"] = __redirectUrl;
       set.redirect = __redirectUrl;
@@ -665,7 +655,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       clearPendingOAuthCookie(cookieJar, set);
 
       if (!pending || pending.provider !== "google") {
-        const __redirectUrl = loginErrorRedirect("Google login session expired. Please try again.");
+        const __redirectUrl = loginErrorRedirect("oauth_state_invalid");
       set.status = 302;
       set.headers["location"] = __redirectUrl;
       set.redirect = __redirectUrl;
@@ -707,7 +697,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
 
         issueSessionRedirect(cookieJar, set, result.user, pending.returnTo);
       } catch (error) {
-        const message = oauthFailureMessage("google", error);
+        const errorCode = oauthFailureCode("google", error);
         // Do not leak raw provider/internal errors.
         const code = oauthErrorCode(error);
         if (!code || !["ACCOUNT_DISABLED", "OAUTH_EMAIL_NOT_VERIFIED", "OAUTH_LINK_CONFLICT", "GOOGLE_OAUTH_NOT_CONFIGURED"].includes(code)) {
@@ -716,11 +706,11 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
         await writeAuditLog({
           action: "auth.oauth_login_failure",
           targetType: "auth",
-          details: { provider: "google", reason: message },
+          details: { provider: "google", reason: errorCode },
         }).catch(() => undefined);
 
         clearPendingOAuthCookie(cookieJar, set);
-        const __redirectUrl = loginErrorRedirect(message);
+        const __redirectUrl = loginErrorRedirect(errorCode);
       set.status = 302;
       set.headers["location"] = __redirectUrl;
       set.redirect = __redirectUrl;
@@ -734,7 +724,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
     "/oauth/facebook/start",
     async ({ query, set, cookie }) => {
       if (!facebookConfigReady()) {
-        const __redirectUrl = loginErrorRedirect("Facebook login is not configured.");
+        const __redirectUrl = loginErrorRedirect("oauth_not_configured");
       set.status = 302;
       set.headers["location"] = __redirectUrl;
       set.redirect = __redirectUrl;
@@ -770,7 +760,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       } catch (error) {
         console.error("Facebook OAuth start failed", error);
         clearPendingOAuthCookie(cookie as CookieJar, set);
-        const __redirectUrl = loginErrorRedirect("Facebook login is temporarily unavailable.");
+        const __redirectUrl = loginErrorRedirect("oauth_temporarily_unavailable");
       set.status = 302;
       set.headers["location"] = __redirectUrl;
       set.redirect = __redirectUrl;
@@ -792,7 +782,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       clearPendingOAuthCookie(cookieJar, set);
 
       if (!pending || pending.provider !== "facebook") {
-        const __redirectUrl = loginErrorRedirect("Facebook login session expired. Please try again.");
+        const __redirectUrl = loginErrorRedirect("oauth_state_invalid");
       set.status = 302;
       set.headers["location"] = __redirectUrl;
       set.redirect = __redirectUrl;
@@ -839,7 +829,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
 
         issueSessionRedirect(cookieJar, set, result.user, pending.returnTo);
       } catch (error) {
-        const message = oauthFailureMessage("facebook", error);
+        const errorCode = oauthFailureCode("facebook", error);
         // Do not leak raw provider/internal errors.
         const code = oauthErrorCode(error);
         if (
@@ -857,11 +847,11 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
         await writeAuditLog({
           action: "auth.oauth_login_failure",
           targetType: "auth",
-          details: { provider: "facebook", reason: message },
+          details: { provider: "facebook", reason: errorCode },
         }).catch(() => undefined);
 
         clearPendingOAuthCookie(cookieJar, set);
-        const __redirectUrl = loginErrorRedirect(message);
+        const __redirectUrl = loginErrorRedirect(errorCode);
       set.status = 302;
       set.headers["location"] = __redirectUrl;
       set.redirect = __redirectUrl;

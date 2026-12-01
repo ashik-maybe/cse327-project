@@ -104,6 +104,10 @@ export function oauthErrorKey(
   | "auth.oauth_email_missing"
   | "auth.oauth_facebook_email_conflict"
   | "auth.oauth_unverified_email"
+  | "auth.oauth_not_configured"
+  | "auth.oauth_temporarily_unavailable"
+  | "auth.oauth_account_disabled"
+  | "auth.oauth_link_conflict"
   | "auth.oauth_failed" {
   switch (code) {
     case "oauth_cancelled":
@@ -116,6 +120,14 @@ export function oauthErrorKey(
       return "auth.oauth_facebook_email_conflict"
     case "oauth_unverified_email":
       return "auth.oauth_unverified_email"
+    case "oauth_not_configured":
+      return "auth.oauth_not_configured"
+    case "oauth_temporarily_unavailable":
+      return "auth.oauth_temporarily_unavailable"
+    case "oauth_account_disabled":
+      return "auth.oauth_account_disabled"
+    case "oauth_link_conflict":
+      return "auth.oauth_link_conflict"
     case "oauth_failed":
       return "auth.oauth_failed"
     default:
