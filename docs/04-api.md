@@ -4,7 +4,7 @@ Base: `/api`. Auth: signed cookie session (7-day expiry, server-revokable). Unsa
 
 List shapes differ by endpoint: cases and safety return `{ items, total, page, limit }`; notes, service points and volunteers return a bare array.
 
-Auth: POST /register, /login, /logout, GET /me.
+Auth: POST /auth/register, POST /auth/login, POST /auth/logout, GET /auth/me. OAuth (browser redirects, sets session cookie): GET /auth/oauth/google/start?returnTo=/dashboard, GET /auth/oauth/google/callback, GET /auth/oauth/facebook/start?returnTo=/dashboard, GET /auth/oauth/facebook/callback (`returnTo` must be a same-site path; on failure the callback redirects to `/login?error=<message>`).
 
 Dashboard: GET /dashboard/summary (role-based counts).
 

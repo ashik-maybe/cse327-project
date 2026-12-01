@@ -85,3 +85,46 @@ AI_MODEL=...
 
 Gemini is one option; OpenAI, Ollama, vLLM and similar services work with the
 same configuration. `GEMINI_API_KEY` / `GEMINI_MODEL` are accepted as aliases.
+
+## OAuth (optional)
+
+Google/Facebook sign-in uses backend-owned routes (the frontend just links to
+them). Login and register pages show **Continue with Google/Facebook** buttons.
+
+Set these in `.env` (see `.env.example`):
+
+```bash
+APP_BASE_URL=http://localhost:3000
+# Google
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+GOOGLE_REDIRECT_URI=http://localhost:4000/api/auth/oauth/google/callback
+# Facebook
+FACEBOOK_APP_ID=...
+FACEBOOK_APP_SECRET=...
+FACEBOOK_REDIRECT_URI=http://localhost:4000/api/auth/oauth/facebook/callback
+FACEBOOK_API_VERSION=v20.0
+```
+
+Local redirect URIs (must match provider config exactly):
+
+- Google: `http://localhost:4000/api/auth/oauth/google/callback`
+- Facebook: `http://localhost:4000/api/auth/oauth/facebook/callback`
+
+Google setup (practical): in Google Cloud Console, create/select a project,
+configure the OAuth consent screen, then create an **OAuth 2.0 Client ID** (Web
+application). Add the Google redirect URI above as an authorized redirect URI.
+Copy the client ID/secret into `.env`.
+
+Facebook setup (practical): in Meta for Developers, create an app and add
+**Facebook Login**. In Facebook Login settings, add the Facebook redirect URI
+above as a valid OAuth redirect URI. Copy the App ID/secret into `.env` (keep
+the app in the appropriate mode for the testers you use).
+
+Behavior notes: Google is the primary/rock-solid provider and auto-links an
+existing account only when Google reports `email_verified=true`. Facebook login
+is implemented end-to-end, but it is rejected with a clear error when Facebook
+does not return a usable email, or when the Facebook email already belongs to an
+existing local account (no unsafe auto-link). Start URLs accept an optional
+`returnTo` same-site path (default `/dashboard`), e.g.
+`/api/auth/oauth/google/start?returnTo=/dashboard`.

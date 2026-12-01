@@ -6,7 +6,8 @@ All eight milestones are implemented on `shared`.
 
 - M1 Scaffold — Bun workspace, scripts, shared package, container files.
 - M2 DB — five tables with constraints, migrations, gated demo seed.
-- M3 Auth — register/login/logout/me, signed expiring cookies with server-side
+- M3 Auth — register/login/logout/me, Google/Facebook OAuth
+  (start/callback, backend-owned), signed expiring cookies with server-side
   revocation, role-aware access.
 - M4 Cases — CRUD, notes, assignment, `clientId` idempotency, pagination/filtering.
 - M5 Frontend core — auth, dashboard, cases list/detail/new, settings.
@@ -49,6 +50,8 @@ All eight milestones are implemented on `shared`.
   the container fixes.
 - A live remote AI call (Gemini or another OpenAI-compatible endpoint) with a
   real key (required for real audio transcription/intake).
+- Google/Facebook OAuth end-to-end (real provider console config + browser
+  callback) has not been verified in this environment.
 - Local DB-backed HTTP integration tests were not run in this environment (Postgres not running).
 
 ## Remaining known debt
