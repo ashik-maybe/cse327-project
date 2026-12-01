@@ -9,14 +9,18 @@ import { oauthAccounts, users } from "../db/schema";
 import { createSession, cookieValue } from "../utils/session";
 import { env } from "../env";
 import { writeAuditLog } from "../services/audit.service";
+import { AppError } from "../utils/errors";
 
 const OAUTH_COOKIE = `${env.authCookieName}_oauth`;
 const OAUTH_PENDING_TTL_SECONDS = 10 * 60;
 const GOOGLE_ISSUER = new URL("https://accounts.google.com");
 const GOOGLE_SCOPES = "openid email profile";
+const FACEBOOK_SCOPES = "email,public_profile";
+
+type OAuthProvider = "google" | "facebook";
 
 type PendingOAuth = {
-  provider: "google";
+  provider: OAuthProvider;
   state: string;
   nonce: string;
   codeVerifier: string;
@@ -102,18 +106,23 @@ function decodePending(value: string | undefined): PendingOAuth | null {
   if (!timingSafeEqual(Buffer.from(provided), Buffer.from(expected))) return null;
   try {
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Partial<PendingOAuth>;
-    if (parsed.provider !== "google") return null;
+    if (parsed.provider !== "google" && parsed.provider !== "facebook") return null;
     if (typeof parsed.state !== "string" || !parsed.state) return null;
-    if (typeof parsed.nonce !== "string" || !parsed.nonce) return null;
-    if (typeof parsed.codeVerifier !== "string" || !parsed.codeVerifier) return null;
     if (typeof parsed.returnTo !== "string" || !parsed.returnTo) return null;
     if (typeof parsed.exp !== "number" || !Number.isFinite(parsed.exp)) return null;
     if (parsed.exp <= Date.now()) return null;
+
+    const nonce = typeof parsed.nonce === "string" ? parsed.nonce : "";
+    const codeVerifier = typeof parsed.codeVerifier === "string" ? parsed.codeVerifier : "";
+    if (parsed.provider === "google") {
+      if (!nonce || !codeVerifier) return null;
+    }
+
     return {
-      provider: "google",
+      provider: parsed.provider,
       state: parsed.state,
-      nonce: parsed.nonce,
-      codeVerifier: parsed.codeVerifier,
+      nonce,
+      codeVerifier,
       returnTo: parsed.returnTo,
       exp: parsed.exp,
     };
@@ -150,6 +159,15 @@ function googleConfigReady() {
   return Boolean(env.googleClientId && env.googleClientSecret && env.googleRedirectUri);
 }
 
+function facebookConfigReady() {
+  return Boolean(env.facebookAppId && env.facebookAppSecret && env.facebookRedirectUri);
+}
+
+function facebookGraphBase() {
+  const version = env.facebookApiVersion.startsWith("v") ? env.facebookApiVersion : `v${env.facebookApiVersion}`;
+  return `https://graph.facebook.com/${version}`;
+}
+
 let googleConfigPromise: Promise<oidc.Configuration> | null = null;
 async function getGoogleConfig() {
   if (!googleConfigReady()) {
@@ -164,7 +182,6 @@ async function getGoogleConfig() {
   }
   return googleConfigPromise;
 }
-
 
 function issueSessionRedirect(cookie: CookieJar, set: any, user: OAuthUser, returnTo: string) {
   const session = createSession(user.id, user.sessionVersion);
@@ -183,7 +200,6 @@ function asOAuthUser(row: typeof users.$inferSelect): OAuthUser {
     sessionVersion: row.sessionVersion,
   };
 }
-
 async function resolveGoogleUser(claims: {
   sub: string;
   email?: string;
@@ -370,10 +386,138 @@ async function resolveGoogleUser(claims: {
     throw error;
   }
 }
+async function resolveFacebookUser(profile: { id: string; email?: string | null; name?: string | null }) {
+  const provider = "facebook" as const;
+  const providerAccountId = profile.id.trim();
+  if (!providerAccountId) throw new Error("OAUTH_INVALID_PROFILE");
 
-function oauthFailureMessage(error: unknown) {
-  if (error instanceof Error) {
-    switch (error.message) {
+  const email = typeof profile.email === "string" && profile.email.trim() ? normalizeEmail(profile.email) : null;
+  const displayName =
+    (typeof profile.name === "string" && profile.name.trim()) ||
+    (email ? email.split("@")[0] : "Facebook User");
+
+  const resolveByLink = async () => {
+    const [link] = await dbClient
+      .select()
+      .from(oauthAccounts)
+      .where(and(eq(oauthAccounts.provider, provider), eq(oauthAccounts.providerAccountId, providerAccountId)))
+      .limit(1);
+    if (!link) return null;
+    const [linkedUser] = await dbClient.select().from(users).where(eq(users.id, link.userId)).limit(1);
+    if (!linkedUser) throw new Error("INVALID_CREDENTIALS");
+    if (linkedUser.isDisabled) throw new Error("ACCOUNT_DISABLED");
+    await dbClient
+      .update(oauthAccounts)
+      .set({
+        providerEmail: email,
+        // Facebook does not provide a verified-email guarantee we can rely on.
+        providerEmailVerified: false,
+        lastLoginAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(oauthAccounts.id, link.id));
+    return { user: asOAuthUser(linkedUser), linked: true, created: false };
+  };
+
+  try {
+    return await dbClient.transaction(async (tx) => {
+      const [existingLink] = await tx
+        .select()
+        .from(oauthAccounts)
+        .where(and(eq(oauthAccounts.provider, provider), eq(oauthAccounts.providerAccountId, providerAccountId)))
+        .limit(1);
+
+      if (existingLink) {
+        const [linkedUser] = await tx.select().from(users).where(eq(users.id, existingLink.userId)).limit(1);
+        if (!linkedUser) throw new Error("INVALID_CREDENTIALS");
+        if (linkedUser.isDisabled) throw new Error("ACCOUNT_DISABLED");
+
+        await tx
+          .update(oauthAccounts)
+          .set({
+            providerEmail: email,
+            providerEmailVerified: false,
+            lastLoginAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(oauthAccounts.id, existingLink.id));
+
+        return { user: asOAuthUser(linkedUser), linked: true, created: false };
+      }
+
+      // No existing Facebook link. Never auto-link by email (Facebook email not verified).
+      if (!email) {
+        throw new Error("OAUTH_FACEBOOK_EMAIL_REQUIRED");
+      }
+
+      // If a local account already owns this email, do NOT auto-link it.
+      const [existingUser] = await tx
+        .select({ id: users.id, isDisabled: users.isDisabled })
+        .from(users)
+        .where(eq(sql`lower(${users.email})`, email))
+        .limit(1);
+      if (existingUser) {
+        if (existingUser.isDisabled) throw new AppError("ACCOUNT_DISABLED");
+        throw new Error("OAUTH_FACEBOOK_EMAIL_CONFLICT");
+      }
+
+      const [createdUser] = await tx
+        .insert(users)
+        .values({
+          name: displayName,
+          email,
+          passwordHash: null,
+          role: "volunteer",
+          mustResetPassword: false,
+        })
+        .returning();
+
+      await tx.insert(oauthAccounts).values({
+        userId: createdUser.id,
+        provider,
+        providerAccountId,
+        providerEmail: email,
+        providerEmailVerified: false,
+        lastLoginAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      return { user: asOAuthUser(createdUser), linked: false, created: true };
+    });
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+
+    // Race: same Facebook identity may have been linked concurrently.
+    const linked = await resolveByLink();
+    if (linked) return linked;
+
+    // Email unique conflict means an existing local account owns the email.
+    // Never auto-link Facebook by email.
+    if (email) {
+      const [existingUser] = await dbClient
+        .select({ id: users.id, isDisabled: users.isDisabled })
+        .from(users)
+        .where(eq(sql`lower(${users.email})`, email))
+        .limit(1);
+      if (existingUser) {
+        if (existingUser.isDisabled) throw new AppError("ACCOUNT_DISABLED");
+        throw new Error("OAUTH_FACEBOOK_EMAIL_CONFLICT");
+      }
+    }
+
+    throw error;
+  }
+}
+function oauthErrorCode(error: unknown) {
+  if (error instanceof AppError) return error.code;
+  if (error instanceof Error) return error.message;
+  return null;
+}
+
+function oauthFailureMessage(provider: OAuthProvider, error: unknown) {
+  const code = oauthErrorCode(error);
+  if (code) {
+    switch (code) {
       case "ACCOUNT_DISABLED":
         return "Your account is disabled.";
       case "OAUTH_EMAIL_NOT_VERIFIED":
@@ -381,18 +525,85 @@ function oauthFailureMessage(error: unknown) {
       case "OAUTH_LINK_CONFLICT":
         return "This account is already linked to a different Google account.";
       case "OAUTH_INVALID_PROFILE":
-        return "Google login could not be completed.";
+        return provider === "facebook"
+          ? "Facebook login could not be completed."
+          : "Google login could not be completed.";
       case "GOOGLE_OAUTH_NOT_CONFIGURED":
         return "Google login is not configured.";
+      case "FACEBOOK_OAUTH_NOT_CONFIGURED":
+        return "Facebook login is not configured.";
+      case "OAUTH_FACEBOOK_EMAIL_REQUIRED":
+        return "Facebook account did not provide a usable email. Use Google or email/password.";
+      case "OAUTH_FACEBOOK_EMAIL_CONFLICT":
+        return "An account with this email already exists. Sign in with Google or email/password, then link Facebook later.";
+      case "OAUTH_CANCELLED":
+        return "Facebook login was cancelled.";
       case "INVALID_CREDENTIALS":
-        return "Google login could not be completed.";
+        return provider === "facebook"
+          ? "Facebook login could not be completed."
+          : "Google login could not be completed.";
       default:
         break;
     }
   }
-  return "Google login failed. Please try again.";
+  return provider === "facebook"
+    ? "Facebook login failed. Please try again."
+    : "Google login failed. Please try again.";
 }
 
+async function readJsonResponse<T>(response: Response): Promise<T> {
+  const data = (await response.json().catch(() => null)) as T | null;
+  if (!data) {
+    throw new Error("OAUTH_INVALID_RESPONSE");
+  }
+  return data;
+}
+
+async function exchangeFacebookCode(code: string) {
+  const endpoint = `${facebookGraphBase()}/oauth/access_token`;
+  const body = new URLSearchParams({
+    client_id: env.facebookAppId,
+    client_secret: env.facebookAppSecret,
+    redirect_uri: env.facebookRedirectUri,
+    code,
+  });
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body,
+  });
+  const data = await readJsonResponse<{ access_token?: string; error?: { message?: string } }>(response);
+  if (!response.ok || typeof data.access_token !== "string" || !data.access_token) {
+    throw new Error("OAUTH_TOKEN_EXCHANGE_FAILED");
+  }
+  return data.access_token;
+}
+
+async function fetchFacebookProfile(accessToken: string) {
+  const url = new URL(`${facebookGraphBase()}/me`);
+  url.searchParams.set("fields", "id,name,email");
+  // Use Authorization header to avoid leaking token in query strings via logs.
+  const response = await fetch(url.toString(), {
+    method: "GET",
+    headers: {
+      accept: "application/json",
+      authorization: `Bearer ${accessToken}`,
+    },
+  });
+  const data = await readJsonResponse<{ id?: string | number; name?: string; email?: string; error?: { message?: string } }>(response);
+  if (!response.ok || (data.id === undefined || data.id === null || String(data.id).trim() === "")) {
+    throw new Error("OAUTH_INVALID_PROFILE");
+  }
+  return {
+    id: String(data.id),
+    name: typeof data.name === "string" ? data.name : null,
+    email: typeof data.email === "string" ? data.email : null,
+  };
+}
 export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
   .get(
     "/oauth/google/start",
@@ -451,7 +662,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       // Always clear pending cookie on callback attempt (one-time use).
       clearPendingOAuthCookie(cookieJar);
 
-      if (!pending) {
+      if (!pending || pending.provider !== "google") {
         set.redirect = loginErrorRedirect("Google login session expired. Please try again.");
         return;
       }
@@ -491,15 +702,142 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
 
         issueSessionRedirect(cookieJar, set, result.user, pending.returnTo);
       } catch (error) {
-        const message = oauthFailureMessage(error);
+        const message = oauthFailureMessage("google", error);
         // Do not leak raw provider/internal errors.
-        if (!(error instanceof Error) || !["ACCOUNT_DISABLED", "OAUTH_EMAIL_NOT_VERIFIED", "OAUTH_LINK_CONFLICT", "GOOGLE_OAUTH_NOT_CONFIGURED"].includes(error.message)) {
+        const code = oauthErrorCode(error);
+        if (!code || !["ACCOUNT_DISABLED", "OAUTH_EMAIL_NOT_VERIFIED", "OAUTH_LINK_CONFLICT", "GOOGLE_OAUTH_NOT_CONFIGURED"].includes(code)) {
           console.error("Google OAuth callback failed", error);
         }
         await writeAuditLog({
           action: "auth.oauth_login_failure",
           targetType: "auth",
           details: { provider: "google", reason: message },
+        }).catch(() => undefined);
+
+        clearPendingOAuthCookie(cookieJar);
+        set.redirect = loginErrorRedirect(message);
+      }
+    },
+    {
+      beforeHandle: authRateLimit,
+    },
+  )
+  .get(
+    "/oauth/facebook/start",
+    async ({ query, set, cookie }) => {
+      if (!facebookConfigReady()) {
+        set.redirect = loginErrorRedirect("Facebook login is not configured.");
+        return;
+      }
+
+      try {
+        const state = oidc.randomState();
+        const returnTo = safeReturnTo(query.returnTo);
+
+        const pending: PendingOAuth = {
+          provider: "facebook",
+          state,
+          nonce: "",
+          codeVerifier: "",
+          returnTo,
+          exp: Date.now() + OAUTH_PENDING_TTL_SECONDS * 1000,
+        };
+
+        const version = env.facebookApiVersion.startsWith("v") ? env.facebookApiVersion : `v${env.facebookApiVersion}`;
+        const authUrl = new URL(`https://www.facebook.com/${version}/dialog/oauth`);
+        authUrl.searchParams.set("client_id", env.facebookAppId);
+        authUrl.searchParams.set("redirect_uri", env.facebookRedirectUri);
+        authUrl.searchParams.set("state", state);
+        authUrl.searchParams.set("scope", FACEBOOK_SCOPES);
+        authUrl.searchParams.set("response_type", "code");
+
+        setPendingOAuthCookie(cookie as CookieJar, encodePending(pending));
+        set.redirect = authUrl.toString();
+      } catch (error) {
+        console.error("Facebook OAuth start failed", error);
+        clearPendingOAuthCookie(cookie as CookieJar);
+        set.redirect = loginErrorRedirect("Facebook login is temporarily unavailable.");
+      }
+    },
+    {
+      beforeHandle: authRateLimit,
+      query: t.Object({
+        returnTo: t.Optional(t.String()),
+      }),
+    },
+  )
+  .get(
+    "/oauth/facebook/callback",
+    async ({ request, cookie, set }) => {
+      const cookieJar = cookie as CookieJar;
+      const pending = decodePending(cookieValue((cookie as Record<string, unknown> | undefined)?.[OAUTH_COOKIE]));
+      // Always clear pending cookie on callback attempt (one-time use).
+      clearPendingOAuthCookie(cookieJar);
+
+      if (!pending || pending.provider !== "facebook") {
+        set.redirect = loginErrorRedirect("Facebook login session expired. Please try again.");
+        return;
+      }
+
+      try {
+        if (!facebookConfigReady()) {
+          throw new Error("FACEBOOK_OAUTH_NOT_CONFIGURED");
+        }
+
+        const currentUrl = new URL(request.url);
+        const providerError = currentUrl.searchParams.get("error");
+        if (providerError) {
+          // User cancel/deny or provider-side error.
+          throw new Error(providerError === "access_denied" ? "OAUTH_CANCELLED" : "OAUTH_PROVIDER_ERROR");
+        }
+
+        const state = currentUrl.searchParams.get("state");
+        const code = currentUrl.searchParams.get("code");
+        if (!state || state !== pending.state) {
+          throw new Error("OAUTH_STATE_MISMATCH");
+        }
+        if (!code) {
+          throw new Error("OAUTH_INVALID_PROFILE");
+        }
+
+        const accessToken = await exchangeFacebookCode(code);
+        const profile = await fetchFacebookProfile(accessToken);
+
+        const result = await resolveFacebookUser({
+          id: profile.id,
+          email: profile.email,
+          name: profile.name,
+        });
+
+        await writeAuditLog({
+          actorUserId: result.user.id,
+          action: "auth.oauth_login_success",
+          targetType: "user",
+          targetId: result.user.id,
+          details: { provider: "facebook", created: result.created, linked: result.linked },
+        });
+
+        issueSessionRedirect(cookieJar, set, result.user, pending.returnTo);
+      } catch (error) {
+        const message = oauthFailureMessage("facebook", error);
+        // Do not leak raw provider/internal errors.
+        const code = oauthErrorCode(error);
+        if (
+          !code ||
+          ![
+            "ACCOUNT_DISABLED",
+            "OAUTH_FACEBOOK_EMAIL_REQUIRED",
+            "OAUTH_FACEBOOK_EMAIL_CONFLICT",
+            "FACEBOOK_OAUTH_NOT_CONFIGURED",
+            "OAUTH_CANCELLED",
+          ].includes(code)
+        ) {
+          console.error("Facebook OAuth callback failed", error);
+        }
+        await writeAuditLog({
+          action: "auth.oauth_login_failure",
+          targetType: "auth",
+          details: { provider: "facebook", reason: message },
         }).catch(() => undefined);
 
         clearPendingOAuthCookie(cookieJar);

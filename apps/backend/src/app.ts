@@ -39,6 +39,8 @@ export const app = new Elysia()
       (method === "GET" && pathname === "/api/auth/me") ||
       (method === "GET" && pathname === "/api/auth/oauth/google/start") ||
       (method === "GET" && pathname === "/api/auth/oauth/google/callback") ||
+      (method === "GET" && pathname === "/api/auth/oauth/facebook/start") ||
+      (method === "GET" && pathname === "/api/auth/oauth/facebook/callback") ||
       (method === "POST" && pathname === "/api/auth/logout") ||
       (method === "POST" && pathname === "/api/auth/reset-password");
     if (!allowed) throw new AppError("PASSWORD_RESET_REQUIRED");

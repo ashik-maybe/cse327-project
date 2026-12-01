@@ -45,6 +45,10 @@ export const env = {
   googleClientId: (process.env.GOOGLE_CLIENT_ID ?? "").trim(),
   googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? "").trim(),
   googleRedirectUri: (process.env.GOOGLE_REDIRECT_URI ?? "http://localhost:4000/api/auth/oauth/google/callback").trim(),
+  facebookAppId: (process.env.FACEBOOK_APP_ID ?? "").trim(),
+  facebookAppSecret: (process.env.FACEBOOK_APP_SECRET ?? "").trim(),
+  facebookRedirectUri: (process.env.FACEBOOK_REDIRECT_URI ?? "http://localhost:4000/api/auth/oauth/facebook/callback").trim(),
+  facebookApiVersion: (process.env.FACEBOOK_API_VERSION ?? "v20.0").trim() || "v20.0",
 };
 
 const INSECURE_SECRETS = new Set([
