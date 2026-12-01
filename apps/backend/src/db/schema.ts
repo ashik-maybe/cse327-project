@@ -1,10 +1,10 @@
-import { pgTable, uuid, text, timestamp, boolean, doublePrecision, integer, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, boolean, doublePrecision, integer, uniqueIndex, index } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
+  passwordHash: text("password_hash"),
   role: text("role", { enum: ["volunteer", "team_lead"] }).notNull(),
   sessionVersion: integer("session_version").notNull().default(0),
   isDisabled: boolean("is_disabled").notNull().default(false),
@@ -128,3 +128,19 @@ export const auditLogs = pgTable("audit_logs", {
   details: text("details"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
+
+export const oauthAccounts = pgTable("oauth_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  provider: text("provider", { enum: ["google", "facebook"] }).notNull(),
+  providerAccountId: text("provider_account_id").notNull(),
+  providerEmail: text("provider_email"),
+  providerEmailVerified: boolean("provider_email_verified"),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+}, (t) => ({
+  uniqProviderAccount: uniqueIndex("oauth_accounts_provider_account_unique").on(t.provider, t.providerAccountId),
+  uniqUserProvider: uniqueIndex("oauth_accounts_user_provider_unique").on(t.userId, t.provider),
+  userIdIdx: index("oauth_accounts_user_id_idx").on(t.userId),
+}));

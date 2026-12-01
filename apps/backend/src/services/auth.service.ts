@@ -36,7 +36,9 @@ export const register = async (body: {
 
 export const login = async (email: string, password: string) => {
   const [row] = await dbClient.select().from(users).where(eq(users.email, email));
-  if (!row || !(await compare(password, row.passwordHash))) throw new Error("INVALID_CREDENTIALS");
+  if (!row || !row.passwordHash || !(await compare(password, row.passwordHash))) {
+    throw new Error("INVALID_CREDENTIALS");
+  }
   if (row.isDisabled) throw new AppError("ACCOUNT_DISABLED");
   return {
     session: createSession(row.id, row.sessionVersion),
