@@ -18,7 +18,7 @@ export const OTHER = "v2@test.local";
 
 export async function resetDb() {
   await testDb.execute(
-    sql`TRUNCATE "case_notes", "safety_reports", "cases", "service_points", "rate_limits", "users" RESTART IDENTITY CASCADE`
+    sql`TRUNCATE "audit_logs", "oauth_accounts", "case_attachments", "case_events", "case_notes", "safety_events", "safety_reports", "cases", "service_points", "rate_limits", "users" RESTART IDENTITY CASCADE`
   );
   await testDb.insert(users).values([
     { name: "Test Volunteer", email: VOLUNTEER, passwordHash: await hash("pass1234"), role: "volunteer" },

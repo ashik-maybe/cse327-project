@@ -11,15 +11,15 @@ import { env } from "../env";
 import { writeAuditLog } from "../services/audit.service";
 import { AppError } from "../utils/errors";
 
-const OAUTH_COOKIE = `${env.authCookieName}_oauth`;
-const OAUTH_PENDING_TTL_SECONDS = 10 * 60;
+export const OAUTH_COOKIE = `${env.authCookieName}_oauth`;
+export const OAUTH_PENDING_TTL_SECONDS = 10 * 60;
 const GOOGLE_ISSUER = new URL("https://accounts.google.com");
 const GOOGLE_SCOPES = "openid email profile";
 const FACEBOOK_SCOPES = "email,public_profile";
 
-type OAuthProvider = "google" | "facebook";
+export type OAuthProvider = "google" | "facebook";
 
-type PendingOAuth = {
+export type PendingOAuth = {
   provider: OAuthProvider;
   state: string;
   nonce: string;
@@ -39,48 +39,35 @@ type OAuthUser = {
 
 type CookieJar = Record<string, any> | undefined;
 
-function cookieOptions(maxAgeSeconds: number) {
-  return {
-    path: "/",
-    httpOnly: true,
-    sameSite: "lax" as const,
-    secure: env.nodeEnv === "production",
-    maxAge: maxAgeSeconds,
-  };
-}
-
-function setCookieValue(cookie: CookieJar, name: string, value: string, maxAgeSeconds: number) {
-  const target = cookie?.[name];
-  if (!target) return;
-  if (typeof target.set === "function") {
-    target.set({ value, ...cookieOptions(maxAgeSeconds) });
+function appendSetCookie(set: any, value: string) {
+  const prev = set.headers["set-cookie"] ?? set.headers["Set-Cookie"];
+  if (!prev) {
+    set.headers["set-cookie"] = value;
     return;
   }
-  target.value = value;
-  // Best-effort for runtimes exposing cookie attributes directly.
-  target.path = "/";
-  target.httpOnly = true;
-  target.sameSite = "lax";
-  target.secure = env.nodeEnv === "production";
-  target.maxAge = maxAgeSeconds;
-}
-
-function removeCookieValue(cookie: CookieJar, name: string) {
-  const target = cookie?.[name];
-  if (!target) return;
-  if (typeof target.remove === "function") {
-    target.remove({ path: "/", sameSite: "lax", secure: env.nodeEnv === "production", httpOnly: true });
+  if (Array.isArray(prev)) {
+    set.headers["set-cookie"] = [...prev, value];
     return;
   }
-  setCookieValue(cookie, name, "", 0);
+  set.headers["set-cookie"] = [String(prev), value];
 }
 
-function setPendingOAuthCookie(cookie: CookieJar, value: string) {
-  setCookieValue(cookie, OAUTH_COOKIE, value, OAUTH_PENDING_TTL_SECONDS);
+function sessionCookieHeader(value: string, maxAgeSeconds: number) {
+  const secure = env.nodeEnv === "production" ? "; Secure" : "";
+  return `${env.authCookieName}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
 }
 
-function clearPendingOAuthCookie(cookie: CookieJar) {
-  removeCookieValue(cookie, OAUTH_COOKIE);
+function pendingCookieHeader(value: string, maxAgeSeconds: number) {
+  const secure = env.nodeEnv === "production" ? "; Secure" : "";
+  return `${OAUTH_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+}
+
+function setPendingOAuthCookie(_cookie: CookieJar, set: any, value: string) {
+  appendSetCookie(set, pendingCookieHeader(value, OAUTH_PENDING_TTL_SECONDS));
+}
+
+function clearPendingOAuthCookie(_cookie: CookieJar, set: any) {
+  appendSetCookie(set, pendingCookieHeader("", 0));
 }
 
 function isUniqueViolation(error: unknown) {
@@ -91,12 +78,12 @@ function signPayload(payload: string) {
   return createHmac("sha256", env.sessionSecret).update(payload).digest("base64url");
 }
 
-function encodePending(pending: PendingOAuth) {
+export function encodePending(pending: PendingOAuth) {
   const payload = Buffer.from(JSON.stringify(pending), "utf8").toString("base64url");
   return `${payload}.${signPayload(payload)}`;
 }
 
-function decodePending(value: string | undefined): PendingOAuth | null {
+export function decodePending(value: string | undefined): PendingOAuth | null {
   if (!value) return null;
   const parts = value.split(".");
   if (parts.length !== 2) return null;
@@ -169,6 +156,9 @@ function facebookGraphBase() {
 }
 
 let googleConfigPromise: Promise<oidc.Configuration> | null = null;
+export function resetGoogleDiscoveryForTests() {
+  googleConfigPromise = null;
+}
 async function getGoogleConfig() {
   if (!googleConfigReady()) {
     throw new Error("GOOGLE_OAUTH_NOT_CONFIGURED");
@@ -185,9 +175,12 @@ async function getGoogleConfig() {
 
 function issueSessionRedirect(cookie: CookieJar, set: any, user: OAuthUser, returnTo: string) {
   const session = createSession(user.id, user.sessionVersion);
-  setCookieValue(cookie, env.authCookieName, session, Math.floor(env.sessionTtlMs / 1000));
-  clearPendingOAuthCookie(cookie);
-  set.redirect = new URL(returnTo, env.appBaseUrl).toString();
+  appendSetCookie(set, sessionCookieHeader(session, Math.floor(env.sessionTtlMs / 1000)));
+  clearPendingOAuthCookie(cookie, set);
+  const __redirectUrl = new URL(returnTo, env.appBaseUrl).toString();
+  set.status = 302;
+  set.headers["location"] = __redirectUrl;
+  set.redirect = __redirectUrl;
 }
 
 function asOAuthUser(row: typeof users.$inferSelect): OAuthUser {
@@ -200,7 +193,7 @@ function asOAuthUser(row: typeof users.$inferSelect): OAuthUser {
     sessionVersion: row.sessionVersion,
   };
 }
-async function resolveGoogleUser(claims: {
+export async function resolveGoogleUser(claims: {
   sub: string;
   email?: string;
   email_verified?: boolean;
@@ -386,7 +379,7 @@ async function resolveGoogleUser(claims: {
     throw error;
   }
 }
-async function resolveFacebookUser(profile: { id: string; email?: string | null; name?: string | null }) {
+export async function resolveFacebookUser(profile: { id: string; email?: string | null; name?: string | null }) {
   const provider = "facebook" as const;
   const providerAccountId = profile.id.trim();
   if (!providerAccountId) throw new Error("OAUTH_INVALID_PROFILE");
@@ -609,7 +602,10 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
     "/oauth/google/start",
     async ({ query, set, cookie }) => {
       if (!googleConfigReady()) {
-        set.redirect = loginErrorRedirect("Google login is not configured.");
+        const __redirectUrl = loginErrorRedirect("Google login is not configured.");
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
         return;
       }
 
@@ -639,12 +635,18 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
           nonce,
         });
 
-        setPendingOAuthCookie(cookie as CookieJar, encodePending(pending));
-        set.redirect = authUrl.toString();
+        setPendingOAuthCookie(cookie as CookieJar, set, encodePending(pending));
+        const __redirectUrl = authUrl.toString();
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
       } catch (error) {
         console.error("Google OAuth start failed", error);
-        clearPendingOAuthCookie(cookie as CookieJar);
-        set.redirect = loginErrorRedirect("Google login is temporarily unavailable.");
+        clearPendingOAuthCookie(cookie as CookieJar, set);
+        const __redirectUrl = loginErrorRedirect("Google login is temporarily unavailable.");
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
       }
     },
     {
@@ -660,10 +662,13 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       const cookieJar = cookie as CookieJar;
       const pending = decodePending(cookieValue((cookie as Record<string, unknown> | undefined)?.[OAUTH_COOKIE]));
       // Always clear pending cookie on callback attempt (one-time use).
-      clearPendingOAuthCookie(cookieJar);
+      clearPendingOAuthCookie(cookieJar, set);
 
       if (!pending || pending.provider !== "google") {
-        set.redirect = loginErrorRedirect("Google login session expired. Please try again.");
+        const __redirectUrl = loginErrorRedirect("Google login session expired. Please try again.");
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
         return;
       }
 
@@ -714,8 +719,11 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
           details: { provider: "google", reason: message },
         }).catch(() => undefined);
 
-        clearPendingOAuthCookie(cookieJar);
-        set.redirect = loginErrorRedirect(message);
+        clearPendingOAuthCookie(cookieJar, set);
+        const __redirectUrl = loginErrorRedirect(message);
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
       }
     },
     {
@@ -726,7 +734,10 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
     "/oauth/facebook/start",
     async ({ query, set, cookie }) => {
       if (!facebookConfigReady()) {
-        set.redirect = loginErrorRedirect("Facebook login is not configured.");
+        const __redirectUrl = loginErrorRedirect("Facebook login is not configured.");
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
         return;
       }
 
@@ -751,12 +762,18 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
         authUrl.searchParams.set("scope", FACEBOOK_SCOPES);
         authUrl.searchParams.set("response_type", "code");
 
-        setPendingOAuthCookie(cookie as CookieJar, encodePending(pending));
-        set.redirect = authUrl.toString();
+        setPendingOAuthCookie(cookie as CookieJar, set, encodePending(pending));
+        const __redirectUrl = authUrl.toString();
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
       } catch (error) {
         console.error("Facebook OAuth start failed", error);
-        clearPendingOAuthCookie(cookie as CookieJar);
-        set.redirect = loginErrorRedirect("Facebook login is temporarily unavailable.");
+        clearPendingOAuthCookie(cookie as CookieJar, set);
+        const __redirectUrl = loginErrorRedirect("Facebook login is temporarily unavailable.");
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
       }
     },
     {
@@ -772,10 +789,13 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       const cookieJar = cookie as CookieJar;
       const pending = decodePending(cookieValue((cookie as Record<string, unknown> | undefined)?.[OAUTH_COOKIE]));
       // Always clear pending cookie on callback attempt (one-time use).
-      clearPendingOAuthCookie(cookieJar);
+      clearPendingOAuthCookie(cookieJar, set);
 
       if (!pending || pending.provider !== "facebook") {
-        set.redirect = loginErrorRedirect("Facebook login session expired. Please try again.");
+        const __redirectUrl = loginErrorRedirect("Facebook login session expired. Please try again.");
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
         return;
       }
 
@@ -840,8 +860,11 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
           details: { provider: "facebook", reason: message },
         }).catch(() => undefined);
 
-        clearPendingOAuthCookie(cookieJar);
-        set.redirect = loginErrorRedirect(message);
+        clearPendingOAuthCookie(cookieJar, set);
+        const __redirectUrl = loginErrorRedirect(message);
+      set.status = 302;
+      set.headers["location"] = __redirectUrl;
+      set.redirect = __redirectUrl;
       }
     },
     {
