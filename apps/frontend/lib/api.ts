@@ -89,6 +89,40 @@ export type MeResponse = {
   user: { id: string; name: string; email: string; role: "volunteer" | "team_lead"; mustResetPassword?: boolean } | null
 }
 
+export type OAuthProvider = "google" | "facebook"
+
+export function oauthStartUrl(provider: OAuthProvider, returnTo = "/dashboard"): string {
+  const params = new URLSearchParams({ returnTo })
+  return `${API_BASE}/auth/oauth/${provider}/start?${params.toString()}`
+}
+
+export function oauthErrorKey(
+  code: string,
+):
+  | "auth.oauth_cancelled"
+  | "auth.oauth_state_invalid"
+  | "auth.oauth_email_missing"
+  | "auth.oauth_facebook_email_conflict"
+  | "auth.oauth_unverified_email"
+  | "auth.oauth_failed" {
+  switch (code) {
+    case "oauth_cancelled":
+      return "auth.oauth_cancelled"
+    case "oauth_state_invalid":
+      return "auth.oauth_state_invalid"
+    case "oauth_email_missing":
+      return "auth.oauth_email_missing"
+    case "oauth_facebook_email_conflict":
+      return "auth.oauth_facebook_email_conflict"
+    case "oauth_unverified_email":
+      return "auth.oauth_unverified_email"
+    case "oauth_failed":
+      return "auth.oauth_failed"
+    default:
+      return "auth.oauth_failed"
+  }
+}
+
 export const authApi = {
   login: (email: string, password: string) =>
     post<MeResponse>("/auth/login", { email, password }),

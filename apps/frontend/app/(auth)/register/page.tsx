@@ -1,23 +1,38 @@
 "use client"
 
+import { Suspense } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation } from "@tanstack/react-query"
 import { z } from "zod"
 import { registerSchema } from "@campbridge/shared"
 import { FirstAid, ArrowRight } from "@phosphor-icons/react"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { ApiError, authApi } from "@/lib/api"
+import { ApiError, authApi, oauthErrorKey, oauthStartUrl } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
 
 const baseRegisterFormSchema = registerSchema.extend({ confirmPassword: z.string() })
 type RegisterValues = z.infer<typeof baseRegisterFormSchema>
+
+function OAuthErrorAlert() {
+  const searchParams = useSearchParams()
+  const { t } = useI18n()
+  const oauthError = searchParams.get("error")
+  const oauthErrorMessage = oauthError ? t(oauthErrorKey(oauthError)) : null
+  if (!oauthErrorMessage) return null
+  return (
+    <Alert variant="destructive" className="mb-4">
+      <AlertDescription>{oauthErrorMessage}</AlertDescription>
+    </Alert>
+  )
+}
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -62,11 +77,37 @@ export default function RegisterPage() {
             <AlertDescription>{t("auth.account_created")}</AlertDescription>
           </Alert>
         ) : (
-          <form
-            className="space-y-4"
-            onSubmit={form.handleSubmit((values) => register.mutate(values))}
-            noValidate
-          >
+          <>
+            <Suspense fallback={null}>
+              <OAuthErrorAlert />
+            </Suspense>
+
+            <div className="space-y-2">
+              <a
+                className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+                href={oauthStartUrl("google", "/dashboard")}
+              >
+                {t("auth.continue_google")}
+              </a>
+              <a
+                className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+                href={oauthStartUrl("facebook", "/dashboard")}
+              >
+                {t("auth.continue_facebook")}
+              </a>
+            </div>
+
+            <div className="my-4 flex items-center gap-3">
+              <div className="h-px flex-1 bg-border" aria-hidden="true" />
+              <span className="text-xs text-muted-foreground">{t("auth.or")}</span>
+              <div className="h-px flex-1 bg-border" aria-hidden="true" />
+            </div>
+
+            <form
+              className="space-y-4"
+              onSubmit={form.handleSubmit((values) => register.mutate(values))}
+              noValidate
+            >
             <div className="space-y-1.5">
               <Label htmlFor="name">{t("auth.full_name")}</Label>
               <Input id="name" autoComplete="name" aria-invalid={Boolean(form.formState.errors.name)} {...form.register("name")} />
@@ -114,6 +155,7 @@ export default function RegisterPage() {
               {!register.isPending ? <ArrowRight data-icon="inline-end" aria-hidden /> : null}
             </Button>
           </form>
+          </>
         )}
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
