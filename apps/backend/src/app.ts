@@ -3,6 +3,7 @@ import cors from "@elysiajs/cors";
 import { ZodError } from "zod";
 import { aiRoute } from "./routes/ai";
 import { authRoute } from "./routes/auth";
+import { oauthRoute } from "./routes/oauth";
 import { healthRoute } from "./routes/health";
 import { casesRoute } from "./routes/cases";
 import { caseAttachmentsRoute } from "./routes/case-attachments";
@@ -36,6 +37,8 @@ export const app = new Elysia()
       pathname === "/api/health" ||
       pathname === "/api/ready" ||
       (method === "GET" && pathname === "/api/auth/me") ||
+      (method === "GET" && pathname === "/api/auth/oauth/google/start") ||
+      (method === "GET" && pathname === "/api/auth/oauth/google/callback") ||
       (method === "POST" && pathname === "/api/auth/logout") ||
       (method === "POST" && pathname === "/api/auth/reset-password");
     if (!allowed) throw new AppError("PASSWORD_RESET_REQUIRED");
@@ -73,6 +76,7 @@ export const app = new Elysia()
     return { error: { message: "Internal server error", code: "INTERNAL_ERROR" } };
   })
   .use(authRoute)
+  .use(oauthRoute)
   .use(healthRoute)
   .use(casesRoute)
   .use(caseAttachmentsRoute)

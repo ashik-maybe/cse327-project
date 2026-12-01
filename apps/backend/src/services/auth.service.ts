@@ -7,6 +7,10 @@ import { AppError } from "../utils/errors";
 
 export { hash, compare };
 
+function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
 function isUniqueViolation(error: unknown) {
   return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "23505";
 }
@@ -17,25 +21,39 @@ export const register = async (body: {
   password: string;
   role?: "volunteer" | "team_lead";
 }) => {
+  const email = normalizeEmail(body.email);
   try {
+    const [existing] = await dbClient
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(sql`lower(${users.email})`, email))
+      .limit(1);
+    if (existing) throw new AppError("EMAIL_ALREADY_EXISTS");
+
     const [user] = await dbClient
       .insert(users)
       .values({
         name: body.name,
-        email: body.email,
+        email,
         passwordHash: await hash(body.password),
         role: body.role ?? "volunteer",
       })
       .returning();
     return { user: { id: user.id, name: user.name, email: user.email, role: user.role } };
   } catch (error) {
+    if (error instanceof AppError) throw error;
     if (isUniqueViolation(error)) throw new AppError("EMAIL_ALREADY_EXISTS");
     throw error;
   }
 };
 
 export const login = async (email: string, password: string) => {
-  const [row] = await dbClient.select().from(users).where(eq(users.email, email));
+  const normalizedEmail = normalizeEmail(email);
+  const [row] = await dbClient
+    .select()
+    .from(users)
+    .where(eq(sql`lower(${users.email})`, normalizedEmail))
+    .limit(1);
   if (!row || !row.passwordHash || !(await compare(password, row.passwordHash))) {
     throw new Error("INVALID_CREDENTIALS");
   }

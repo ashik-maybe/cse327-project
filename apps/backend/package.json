@@ -16,6 +16,7 @@
     "bcryptjs": "^2.4.3",
     "drizzle-orm": "^0.40.0",
     "elysia": "latest",
+    "openid-client": "^6.9.1",
     "postgres": "^3.4.0",
     "zod": "^3.23.0"
   },

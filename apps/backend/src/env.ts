@@ -23,10 +23,15 @@ const defaultBaseUrl = geminiApiKey
   ? "https://generativelanguage.googleapis.com/v1beta/openai"
   : "";
 
+function trimTrailingSlash(value: string) {
+  return value.replace(/\/+$/, "");
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   port: Number(process.env.PORT ?? 4000),
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:3000",
+  appBaseUrl: trimTrailingSlash((process.env.APP_BASE_URL ?? "http://localhost:3000").trim()),
   databaseUrl: process.env.DATABASE_URL ?? "postgres://campbridge:campbridge@localhost:5432/campbridge",
   sessionSecret: process.env.SESSION_SECRET ?? "campbridge-development-secret",
   authCookieName: process.env.AUTH_COOKIE_NAME ?? "campbridge_session",
@@ -37,6 +42,9 @@ export const env = {
   aiApiKey: (process.env.AI_API_KEY ?? geminiApiKey).trim(),
   aiModel: (process.env.AI_MODEL ?? process.env.GEMINI_MODEL ?? "").trim(),
   aiTimeoutMs: aiTimeoutMs(),
+  googleClientId: (process.env.GOOGLE_CLIENT_ID ?? "").trim(),
+  googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? "").trim(),
+  googleRedirectUri: (process.env.GOOGLE_REDIRECT_URI ?? "http://localhost:4000/api/auth/oauth/google/callback").trim(),
 };
 
 const INSECURE_SECRETS = new Set([
