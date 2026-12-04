@@ -51,6 +51,25 @@ describe("service point role enforcement", () => {
     expect(list.data).toHaveLength(1);
   });
 
+  test("duplicate service point name returns a typed 409 on create and rename", async () => {
+    const cookie = await login(LEAD);
+    const first = await call("POST", "/api/service-points", point, cookie);
+    expect(first.status).toBe(200);
+
+    const duplicate = await call("POST", "/api/service-points", point, cookie);
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.data.error.code).toBe("SERVICE_POINT_NAME_EXISTS");
+
+    const secondPoint = { ...point, name: "Another Post" };
+    const second = await call("POST", "/api/service-points", secondPoint, cookie);
+    expect(second.status).toBe(200);
+    const secondId = second.data.find((p: any) => p.name === "Another Post").id;
+
+    const rename = await call("PATCH", `/api/service-points/${secondId}`, { name: point.name }, cookie);
+    expect(rename.status).toBe(409);
+    expect(rename.data.error.code).toBe("SERVICE_POINT_NAME_EXISTS");
+  });
+
   test("missing patch/delete returns 404 and empty patch is rejected", async () => {
     const cookie = await login(LEAD);
     const missingId = "11111111-2222-4333-8444-555555555555";

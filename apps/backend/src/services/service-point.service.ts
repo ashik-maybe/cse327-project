@@ -1,6 +1,20 @@
 import { dbClient } from "../db/client";
 import { servicePoints } from "../db/schema";
 import { and, eq } from "drizzle-orm";
+import { AppError } from "../utils/errors";
+
+function isUniqueViolation(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "23505";
+}
+
+async function mapNameConflict<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new AppError("SERVICE_POINT_NAME_EXISTS");
+    throw error;
+  }
+}
 
 type ListFilters = {
   category?: string;
@@ -18,11 +32,11 @@ export function listServicePoints(filters: ListFilters = {}) {
 }
 
 export function createServicePoint(input: typeof servicePoints.$inferInsert) {
-  return dbClient.insert(servicePoints).values(input).returning();
+  return mapNameConflict(() => dbClient.insert(servicePoints).values(input).returning());
 }
 
 export function updateServicePoint(id: string, input: Partial<typeof servicePoints.$inferInsert>) {
-  return dbClient.update(servicePoints).set(input).where(eq(servicePoints.id, id)).returning();
+  return mapNameConflict(() => dbClient.update(servicePoints).set(input).where(eq(servicePoints.id, id)).returning());
 }
 
 export function deleteServicePoint(id: string) {

@@ -39,7 +39,15 @@ export const cases = pgTable("cases", {
   clientCreatedAt: timestamp("client_created_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
-}, (t) => ({ uniqClient: uniqueIndex("cases_created_by_client_id").on(t.createdBy, t.clientId) }));
+}, (t) => ({
+  uniqClient: uniqueIndex("cases_created_by_client_id").on(t.createdBy, t.clientId),
+  statusIdx: index("cases_status_idx").on(t.status),
+  urgencyIdx: index("cases_urgency_idx").on(t.urgency),
+  assignedToIdx: index("cases_assigned_to_idx").on(t.assignedTo),
+  createdByIdx: index("cases_created_by_idx").on(t.createdBy),
+  updatedAtIdx: index("cases_updated_at_idx").on(t.updatedAt),
+  nextContactAtIdx: index("cases_next_contact_at_idx").on(t.nextContactAt),
+}));
 
 export const caseNotes = pgTable("case_notes", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -47,28 +55,28 @@ export const caseNotes = pgTable("case_notes", {
   userId: uuid("user_id").references(() => users.id),
   note: text("note").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => ({ caseIdIdx: index("case_notes_case_id_idx").on(t.caseId) }));
 
 export const caseEvents = pgTable("case_events", {
   id: uuid("id").primaryKey().defaultRandom(),
-  caseId: uuid("case_id").references(() => cases.id).notNull(),
+  caseId: uuid("case_id").references(() => cases.id, { onDelete: "cascade" }).notNull(),
   actorUserId: uuid("actor_user_id").references(() => users.id),
   type: text("type").notNull(),
   message: text("message"),
   details: text("details"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => ({ caseIdCreatedAtIdx: index("case_events_case_id_created_at_idx").on(t.caseId, t.createdAt) }));
 
 export const caseAttachments = pgTable("case_attachments", {
   id: uuid("id").primaryKey().defaultRandom(),
-  caseId: uuid("case_id").references(() => cases.id).notNull(),
+  caseId: uuid("case_id").references(() => cases.id, { onDelete: "cascade" }).notNull(),
   uploadedBy: uuid("uploaded_by").references(() => users.id),
   originalName: text("original_name").notNull(),
   mimeType: text("mime_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
   storagePath: text("storage_path").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => ({ caseIdIdx: index("case_attachments_case_id_idx").on(t.caseId) }));
 
 export const safetyReports = pgTable("safety_reports", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -87,17 +95,22 @@ export const safetyReports = pgTable("safety_reports", {
   occurredAt: timestamp("occurred_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
-}, (t) => ({ uniqSafetyClient: uniqueIndex("safety_created_by_client_id").on(t.createdBy, t.clientId) }));
+}, (t) => ({
+  uniqSafetyClient: uniqueIndex("safety_created_by_client_id").on(t.createdBy, t.clientId),
+  statusIdx: index("safety_reports_status_idx").on(t.status),
+  createdByIdx: index("safety_reports_created_by_idx").on(t.createdBy),
+  assignedToIdx: index("safety_reports_assigned_to_idx").on(t.assignedTo),
+}));
 
 export const safetyEvents = pgTable("safety_events", {
   id: uuid("id").primaryKey().defaultRandom(),
-  safetyReportId: uuid("safety_report_id").references(() => safetyReports.id).notNull(),
+  safetyReportId: uuid("safety_report_id").references(() => safetyReports.id, { onDelete: "cascade" }).notNull(),
   actorUserId: uuid("actor_user_id").references(() => users.id),
   type: text("type").notNull(),
   message: text("message"),
   details: text("details"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => ({ reportIdCreatedAtIdx: index("safety_events_report_id_created_at_idx").on(t.safetyReportId, t.createdAt) }));
 
 export const servicePoints = pgTable("service_points", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -111,7 +124,10 @@ export const servicePoints = pgTable("service_points", {
   openingHours: text("opening_hours"),
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-}, (t) => ({ uniqName: uniqueIndex("service_points_name_unique").on(t.name) }));
+}, (t) => ({
+  uniqName: uniqueIndex("service_points_name_unique").on(t.name),
+  activeCategoryIdx: index("service_points_active_category_idx").on(t.isActive, t.category),
+}));
 
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
@@ -127,7 +143,11 @@ export const auditLogs = pgTable("audit_logs", {
   targetId: text("target_id"),
   details: text("details"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
-});
+}, (t) => ({
+  createdAtIdx: index("audit_logs_created_at_idx").on(t.createdAt),
+  actorUserIdIdx: index("audit_logs_actor_user_id_idx").on(t.actorUserId),
+  actionIdx: index("audit_logs_action_idx").on(t.action),
+}));
 
 export const oauthAccounts = pgTable("oauth_accounts", {
   id: uuid("id").primaryKey().defaultRandom(),

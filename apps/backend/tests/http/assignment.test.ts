@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { call, insertCase, LEAD, login, OTHER, resetDb, userId, VOLUNTEER } from "./helpers";
+import { eq } from "drizzle-orm";
+import { call, insertCase, LEAD, login, OTHER, resetDb, testDb, userId, VOLUNTEER } from "./helpers";
+import { users } from "../../src/db/schema";
 
 describe("case assignment", () => {
   beforeEach(resetDb);
@@ -41,6 +43,24 @@ describe("case assignment", () => {
     }, cookie);
     expect(result.status).toBe(400);
     expect(result.data.error.code).toBe("INVALID_ASSIGNEE");
+  });
+
+  test("a disabled volunteer cannot be assigned and is excluded from the volunteer list", async () => {
+    const otherId = await userId(OTHER);
+    await testDb.update(users).set({ isDisabled: true }).where(eq(users.id, otherId));
+
+    const record = await insertCase(await userId(VOLUNTEER), "Mine");
+    const leadCookie = await login(LEAD);
+
+    const assigned = await call("PATCH", `/api/cases/${record.id}`, { assignedTo: otherId }, leadCookie);
+    expect(assigned.status).toBe(400);
+    expect(assigned.data.error.code).toBe("INVALID_ASSIGNEE");
+
+    const volunteers = await call("GET", "/api/users/volunteers", undefined, leadCookie);
+    expect(volunteers.status).toBe(200);
+    const ids = (volunteers.data as Array<{ id: string }>).map((v) => v.id);
+    expect(ids).not.toContain(otherId);
+    expect(ids).toContain(await userId(VOLUNTEER));
   });
 
   test("updating a missing case returns 404", async () => {

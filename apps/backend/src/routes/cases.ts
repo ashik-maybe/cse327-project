@@ -6,6 +6,11 @@ import { addCaseNote, createCase, exportCasesCsv, findPossibleDuplicateCases, ge
 import { requireUser } from "../middleware/role";
 import { writeAuditLog } from "../services/audit.service";
 
+// Explicit query booleans: z.coerce.boolean() maps the string "false" to
+// true (Boolean("false") === true), so ?overdue=false would enable the
+// filter. Only the literal strings "true"/"false" are accepted.
+const queryBoolean = z.enum(["true", "false"]).transform((v) => v === "true").optional();
+
 const caseQuerySchema = z.object({
   scope: z.enum(["mine", "team"]).optional(),
   status: z.enum(["new", "in_progress", "referred", "resolved"]).optional(),
@@ -14,8 +19,8 @@ const caseQuerySchema = z.object({
   assignedTo: z.union([z.literal("me"), z.string().uuid()]).optional(),
   createdBy: z.string().uuid().optional(),
   q: z.string().max(200).optional(),
-  overdue: z.coerce.boolean().optional(),
-  stale: z.coerce.boolean().optional(),
+  overdue: queryBoolean,
+  stale: queryBoolean,
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
@@ -113,7 +118,7 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" }).use(authContext)
     const current = requireUser(user);
     const parsed = caseExportQuerySchema.parse(query);
     const mode = parsed.mode ?? "redacted";
-    const { csv, count } = await exportCasesCsv(parsed, current, mode);
+    const { csv, count, truncated } = await exportCasesCsv(parsed, current, mode);
 
     await writeAuditLog({
       actorUserId: current.id,
@@ -123,6 +128,7 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" }).use(authContext)
       details: {
         mode,
         rowCount: count,
+        truncated,
         filters: {
           scope: parsed.scope ?? null,
           status: parsed.status ?? null,
@@ -138,6 +144,8 @@ export const casesRoute = new Elysia({ prefix: "/api/cases" }).use(authContext)
     });
 
     const suffix = mode === "full" ? "full" : "redacted";
+    set.headers["x-export-truncated"] = String(truncated);
+    set.headers["x-export-row-count"] = String(count);
     set.headers["content-type"] = "text/csv; charset=utf-8";
     set.headers["content-disposition"] = `attachment; filename="campbridge-cases-${suffix}-${new Date().toISOString().slice(0, 10)}.csv"`;
     return csv;

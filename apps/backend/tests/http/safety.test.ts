@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { safetyReports } from "../../src/db/schema";
+import { eq } from "drizzle-orm";
+import { safetyReports, users } from "../../src/db/schema";
 import { call, LEAD, login, OTHER, resetDb, testDb, userId, VOLUNTEER } from "./helpers";
 
 async function insertReport(createdBy: string, storeOriginal: boolean) {
@@ -64,6 +65,35 @@ describe("safety report original-text visibility", () => {
       status: "resolved",
     }, cookie);
     expect(missing.status).toBe(404);
+  });
+
+  test("lead cannot assign a safety report to an unknown, disabled, or lead user", async () => {
+    const report = await insertReport(await userId(VOLUNTEER), false);
+    const cookie = await login(LEAD);
+
+    const unknown = await call("PATCH", `/api/safety/${report.id}`, {
+      assignedTo: "22222222-3333-4444-5555-666666666666",
+    }, cookie);
+    expect(unknown.status).toBe(400);
+    expect(unknown.data.error.code).toBe("INVALID_ASSIGNEE");
+
+    const leadTarget = await call("PATCH", `/api/safety/${report.id}`, {
+      assignedTo: await userId(LEAD),
+    }, cookie);
+    expect(leadTarget.status).toBe(400);
+    expect(leadTarget.data.error.code).toBe("INVALID_ASSIGNEE");
+
+    const otherId = await userId(OTHER);
+    await testDb.update(users).set({ isDisabled: true }).where(eq(users.id, otherId));
+    const disabled = await call("PATCH", `/api/safety/${report.id}`, { assignedTo: otherId }, cookie);
+    expect(disabled.status).toBe(400);
+    expect(disabled.data.error.code).toBe("INVALID_ASSIGNEE");
+
+    const valid = await call("PATCH", `/api/safety/${report.id}`, {
+      assignedTo: await userId(VOLUNTEER),
+    }, cookie);
+    expect(valid.status).toBe(200);
+    expect(valid.data.assignedTo).toBe(await userId(VOLUNTEER));
   });
 
   test("replaying a clientId returns the existing safety report", async () => {

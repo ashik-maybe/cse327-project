@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm";
 import { cases, users } from "../../src/db/schema";
 import { hash } from "../../src/utils/password";
 import { getDashboardSummary } from "../../src/services/dashboard.service";
-import { resetDb, testDb, userId, OTHER, VOLUNTEER } from "../http/helpers";
+import { CASE_EXPORT_LIMIT, exportCasesCsv } from "../../src/services/case.service";
+import { resetDb, testDb, userId, LEAD, OTHER, VOLUNTEER } from "../http/helpers";
 
 describe("database migrations and constraints", () => {
   beforeEach(resetDb);
@@ -92,5 +93,56 @@ describe("database migrations and constraints", () => {
     expect(summary.highUrgencyCount).toBe(2);
     expect(summary.staleCaseCount).toBe(1);
     expect(summary.recentCaseCount).toBe(5);
+  });
+
+  test("team lead assignedToMeCount counts all assigned, unresolved separately", async () => {
+    const leadId = await userId(LEAD);
+    const volunteerId = await userId(VOLUNTEER);
+    await testDb.insert(cases).values([
+      { createdBy: volunteerId, assignedTo: leadId, summary: "lead-open", category: "other", urgency: "low", status: "new" },
+      { createdBy: volunteerId, assignedTo: leadId, summary: "lead-done", category: "other", urgency: "low", status: "resolved" },
+      { createdBy: volunteerId, assignedTo: volunteerId, summary: "vol-open", category: "other", urgency: "low", status: "new" },
+    ]);
+
+    const summary = await getDashboardSummary({ id: leadId, role: "team_lead" });
+    expect(summary.role).toBe("team_lead");
+    expect(summary.assignedToMeCount).toBe(2);
+    expect(summary.assignedToMeUnresolvedCount).toBe(1);
+  });
+
+  test("case export reports truncation past the cap and redacted mode has no assignee names", async () => {
+    const leadId = await userId(LEAD);
+    const rows = Array.from({ length: CASE_EXPORT_LIMIT + 5 }, (_, i) => ({
+      createdBy: leadId,
+      summary: `bulk-${i}`,
+      category: "other" as const,
+      urgency: "low" as const,
+      status: "new" as const,
+    }));
+    await testDb.insert(cases).values(rows);
+
+    const result = await exportCasesCsv({}, { id: leadId, role: "team_lead" }, "redacted");
+    expect(result.truncated).toBe(true);
+    expect(result.count).toBe(CASE_EXPORT_LIMIT);
+    const lines = result.csv.trimEnd().split("\n");
+    expect(lines.length).toBe(CASE_EXPORT_LIMIT + 1);
+    expect(lines[0]).not.toContain("assigneeName");
+  });
+
+  test("full case export neutralizes spreadsheet formula prefixes in text fields", async () => {
+    const leadId = await userId(LEAD);
+    await testDb.insert(cases).values({
+      createdBy: leadId,
+      summary: "=2+2+cmd",
+      description: "@SUM(A1)",
+      category: "other",
+      urgency: "low",
+      status: "new",
+    });
+
+    const result = await exportCasesCsv({}, { id: leadId, role: "team_lead" }, "full");
+    expect(result.truncated).toBe(false);
+    expect(result.csv).toContain("'=2+2+cmd");
+    expect(result.csv).toContain("'@SUM(A1)");
   });
 });

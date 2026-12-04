@@ -8,7 +8,7 @@ export function listVolunteers() {
   return dbClient
     .select({ id: users.id, name: users.name })
     .from(users)
-    .where(eq(users.role, "volunteer"))
+    .where(and(eq(users.role, "volunteer"), eq(users.isDisabled, false)))
     .orderBy(users.name);
 }
 
@@ -28,58 +28,68 @@ export function listUsers() {
     .orderBy(asc(users.name));
 }
 
-async function assertNotLastActiveTeamLead(targetUserId: string) {
-  const [target] = await dbClient.select({ id: users.id, role: users.role, isDisabled: users.isDisabled }).from(users).where(eq(users.id, targetUserId)).limit(1);
-  if (!target) throw new AppError("NOT_FOUND");
-  if (target.role !== "team_lead" || target.isDisabled) return target;
-  const [{ total }] = await dbClient
-    .select({ total: count() })
-    .from(users)
-    .where(and(eq(users.role, "team_lead"), eq(users.isDisabled, false), ne(users.id, targetUserId)));
-  if (Number(total) === 0) throw new AppError("LAST_TEAM_LEAD");
-  return target;
+type ManagedUserRow = { id: string; role: string; isDisabled: boolean };
+
+// Serializes role/disable mutations so the last-team-lead check and its
+// update are atomic: without this, two concurrent demotions of the last
+// two team leads could both pass the count check and leave zero leads.
+// The advisory lock is transaction-scoped (released on commit/rollback).
+async function lockUserAdminMutation(tx: any) {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(918273645)`);
 }
 
+async function assertNotLastActiveTeamLeadTx(tx: any, target: ManagedUserRow) {
+  if (target.role !== "team_lead" || target.isDisabled) return;
+  const [{ total }] = await tx
+    .select({ total: count() })
+    .from(users)
+    .where(and(eq(users.role, "team_lead"), eq(users.isDisabled, false), ne(users.id, target.id)));
+  if (Number(total) === 0) throw new AppError("LAST_TEAM_LEAD");
+}
+
+const managedUserReturning = {
+  id: users.id,
+  name: users.name,
+  email: users.email,
+  role: users.role,
+  isDisabled: users.isDisabled,
+  mustResetPassword: users.mustResetPassword,
+  sessionVersion: users.sessionVersion,
+  createdAt: users.createdAt,
+};
+
 export async function updateUserRole(targetUserId: string, role: "volunteer" | "team_lead") {
-  if (role !== "team_lead") await assertNotLastActiveTeamLead(targetUserId);
-  const [updated] = await dbClient
-    .update(users)
-    .set({ role, updatedAt: new Date() })
-    .where(eq(users.id, targetUserId))
-    .returning({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      role: users.role,
-      isDisabled: users.isDisabled,
-      mustResetPassword: users.mustResetPassword,
-      sessionVersion: users.sessionVersion,
-      createdAt: users.createdAt,
-    });
-  return updated ?? null;
+  return dbClient.transaction(async (tx) => {
+    await lockUserAdminMutation(tx);
+    const [target] = await tx.select({ id: users.id, role: users.role, isDisabled: users.isDisabled }).from(users).where(eq(users.id, targetUserId)).limit(1);
+    if (!target) throw new AppError("NOT_FOUND");
+    if (role !== "team_lead") await assertNotLastActiveTeamLeadTx(tx, target);
+    const [updated] = await tx
+      .update(users)
+      .set({ role, updatedAt: new Date() })
+      .where(eq(users.id, targetUserId))
+      .returning(managedUserReturning);
+    return updated ?? null;
+  });
 }
 
 export async function setUserDisabled(targetUserId: string, disabled: boolean) {
-  if (disabled) await assertNotLastActiveTeamLead(targetUserId);
-  const [updated] = await dbClient
-    .update(users)
-    .set({
-      isDisabled: disabled,
-      sessionVersion: disabled ? sql`${users.sessionVersion} + 1` : users.sessionVersion,
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, targetUserId))
-    .returning({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      role: users.role,
-      isDisabled: users.isDisabled,
-      mustResetPassword: users.mustResetPassword,
-      sessionVersion: users.sessionVersion,
-      createdAt: users.createdAt,
-    });
-  return updated ?? null;
+  return dbClient.transaction(async (tx) => {
+    await lockUserAdminMutation(tx);
+    const [target] = await tx.select({ id: users.id, role: users.role, isDisabled: users.isDisabled }).from(users).where(eq(users.id, targetUserId)).limit(1);
+    if (!target) throw new AppError("NOT_FOUND");
+    if (disabled) await assertNotLastActiveTeamLeadTx(tx, target);
+    const [updated] = await tx
+      .update(users)
+      .set({
+        isDisabled: disabled,
+        sessionVersion: disabled ? sql`${users.sessionVersion} + 1` : users.sessionVersion,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, targetUserId))
+      .returning(managedUserReturning);
+    return updated ?? null;
+  });
 }
 
 export async function adminSetTemporaryPassword(targetUserId: string, password: string) {

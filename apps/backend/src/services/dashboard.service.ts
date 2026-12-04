@@ -28,6 +28,10 @@ export async function getDashboardSummary(user: { id: string; role: string }) {
     .select({ total: count() })
     .from(cases)
     .where(and(visibility, isNotNull(cases.nextContactAt), lt(cases.nextContactAt, new Date()), ne(cases.status, "resolved")));
+  const assignedToMe = await dbClient
+    .select({ total: count() })
+    .from(cases)
+    .where(eq(cases.assignedTo, user.id));
   const assignedToMeUnresolved = await dbClient
     .select({ total: count() })
     .from(cases)
@@ -49,12 +53,12 @@ export async function getDashboardSummary(user: { id: string; role: string }) {
       unassignedCount: Number(unassigned[0]?.total ?? 0),
       recentSafetyCount: Number(recentSafety[0]?.total ?? 0),
       overdueContactCount: Number(overdueContact[0]?.total ?? 0),
-      assignedToMeCount: Number(assignedToMeUnresolved[0]?.total ?? 0),
+      assignedToMeCount: Number(assignedToMe[0]?.total ?? 0),
       assignedToMeUnresolvedCount: Number(assignedToMeUnresolved[0]?.total ?? 0),
     };
   }
 
-  const assigned = await dbClient.select({ total: count() }).from(cases).where(eq(cases.assignedTo, user.id));
+  const assigned = assignedToMe;
   const recent = await dbClient
     .select({ total: count() })
     .from(cases)

@@ -74,14 +74,27 @@ async function findSafetyReportByClientId(clientId: string, userId: string) {
 export async function getSafetyReport(id: string, user: User) {
   const [record] = await dbClient.select().from(safetyReports).where(eq(safetyReports.id, id)).limit(1);
   if (!record) return null;
-  if (user.role !== "team_lead" && record.createdBy !== user.id) throw new Error("FORBIDDEN");
+  if (user.role !== "team_lead" && record.createdBy !== user.id) throw new AppError("FORBIDDEN");
   return toView(record, user);
 }
 
 export async function updateSafetyReport(id: string, input: { status?: SafetyStatus; assignedTo?: string | null; needsFollowUp?: boolean; responseChecklist?: Array<{ label: string; done: boolean }> }, user: User) {
-  if (user.role !== "team_lead") throw new Error("FORBIDDEN");
+  if (user.role !== "team_lead") throw new AppError("FORBIDDEN");
   const [existing] = await dbClient.select().from(safetyReports).where(eq(safetyReports.id, id)).limit(1);
   if (!existing) return null;
+
+  // Mirror case assignment rules: a new assignee must be an existing,
+  // active volunteer (typed 400 instead of a raw FK 500 or a dangling id).
+  if (input.assignedTo !== undefined && input.assignedTo !== null && input.assignedTo !== existing.assignedTo) {
+    const [assignee] = await dbClient
+      .select({ role: users.role, isDisabled: users.isDisabled })
+      .from(users)
+      .where(eq(users.id, input.assignedTo))
+      .limit(1);
+    if (!assignee || assignee.role !== "volunteer" || assignee.isDisabled) {
+      throw new AppError("INVALID_ASSIGNEE");
+    }
+  }
   const [record] = await dbClient.update(safetyReports).set({
     ...(input.status ? { status: input.status } : {}),
     ...(input.assignedTo !== undefined ? { assignedTo: input.assignedTo } : {}),

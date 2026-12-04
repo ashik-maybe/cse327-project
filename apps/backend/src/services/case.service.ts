@@ -125,18 +125,18 @@ export async function getCase(id: string, user: User) {
     .limit(1);
   if (!record) return null;
   if (user.role !== "team_lead" && record.createdBy !== user.id && record.assignedTo !== user.id) {
-    throw new Error("FORBIDDEN");
+    throw new AppError("FORBIDDEN");
   }
   return record;
 }
 
 async function assertAssignableVolunteer(userId: string) {
   const [assignee] = await dbClient
-    .select({ id: users.id, role: users.role, name: users.name })
+    .select({ id: users.id, role: users.role, name: users.name, isDisabled: users.isDisabled })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  if (!assignee || assignee.role !== "volunteer") throw new Error("INVALID_ASSIGNEE");
+  if (!assignee || assignee.role !== "volunteer" || assignee.isDisabled) throw new AppError("INVALID_ASSIGNEE");
   return assignee;
 }
 
@@ -154,10 +154,10 @@ function diffCaseChanges(before: Record<string, unknown>, after: Record<string, 
 export async function updateCase(id: string, input: UpdateCaseInput, user: User) {
   const record = await getCase(id, user);
   if (!record) return null;
-  if (user.role !== "team_lead" && record.createdBy !== user.id) throw new Error("FORBIDDEN");
+  if (user.role !== "team_lead" && record.createdBy !== user.id) throw new AppError("FORBIDDEN");
   let assigneeName: string | null | undefined;
   if (input.assignedTo !== undefined) {
-    if (user.role !== "team_lead") throw new Error("FORBIDDEN");
+    if (user.role !== "team_lead") throw new AppError("FORBIDDEN");
     if (input.assignedTo !== null) {
       const assignee = await assertAssignableVolunteer(input.assignedTo);
       assigneeName = assignee.name;
@@ -396,8 +396,13 @@ export async function findPossibleDuplicateCases(
   return { items };
 }
 
+export const CASE_EXPORT_LIMIT = 5000;
+
 function csvEscape(value: unknown) {
-  const s = value == null ? "" : String(value);
+  let s = value == null ? "" : String(value);
+  // Neutralize spreadsheet formula injection for text cells: a leading
+  // =, +, -, @ (or tab/CR) would be executed as a formula by Excel/Sheets.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
@@ -434,7 +439,9 @@ export async function exportCasesCsv(
     stale ? and(lt(cases.updatedAt, staleSince()), ne(cases.status, "resolved")) : undefined,
     q ? or(ilike(cases.summary, `%${q}%`), ilike(cases.description, `%${q}%`)) : undefined
   );
-  const rows = await dbClient
+  // Fetch one extra row so truncation past CASE_EXPORT_LIMIT is detected
+  // and reported instead of silently producing an incomplete export.
+  const fetched = await dbClient
     .select({
       ...getTableColumns(cases),
       assigneeName: users.name,
@@ -443,24 +450,20 @@ export async function exportCasesCsv(
     .leftJoin(users, eq(cases.assignedTo, users.id))
     .where(where)
     .orderBy(desc(cases.updatedAt))
-    .limit(5000);
+    .limit(CASE_EXPORT_LIMIT + 1);
+  const truncated = fetched.length > CASE_EXPORT_LIMIT;
+  const rows = truncated ? fetched.slice(0, CASE_EXPORT_LIMIT) : fetched;
 
-  // Redacted export is PII-safe: no free text/contact/location-precise fields.
+  // Redacted export is PII-safe: no free text/contact/location-precise
+  // fields and no person names (assigneeName is full-mode only).
   const header =
     mode === "full"
       ? ["id", "summary", "description", "category", "urgency", "status", "locationName", "latitude", "longitude", "nextContact", "nextContactAt", "lastContactedAt", "contactChannel", "contactValue", "contactConsent", "assigneeName", "assignedTo", "createdBy", "createdAt", "updatedAt", "source", "aiAssisted"]
-      : ["id", "category", "urgency", "status", "assigneeName", "assignedTo", "createdBy", "createdAt", "updatedAt", "source", "aiAssisted"];
+      : ["id", "category", "urgency", "status", "assignedTo", "createdBy", "createdAt", "updatedAt", "source", "aiAssisted"];
 
   const lines = [header.join(",")];
   for (const row of rows) {
-    lines.push(
-      header
-        .map((key) => {
-          if (mode === "redacted") return csvEscape((row as Record<string, unknown>)[key]);
-          return csvEscape((row as Record<string, unknown>)[key]);
-        })
-        .join(","),
-    );
+    lines.push(header.map((key) => csvEscape((row as Record<string, unknown>)[key])).join(","));
   }
-  return { csv: lines.join("\n") + "\n", count: rows.length, mode };
+  return { csv: lines.join("\n") + "\n", count: rows.length, truncated, mode };
 }

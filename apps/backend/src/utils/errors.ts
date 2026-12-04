@@ -15,7 +15,8 @@ export type KnownErrorCode =
   | "ATTACHMENT_REQUIRED"
   | "ACCOUNT_DISABLED"
   | "PASSWORD_RESET_REQUIRED"
-  | "LAST_TEAM_LEAD";
+  | "LAST_TEAM_LEAD"
+  | "SERVICE_POINT_NAME_EXISTS";
 
 export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: string }> = {
   UNAUTHORIZED: { status: 401, message: "Authentication required" },
@@ -35,6 +36,7 @@ export const KNOWN_ERRORS: Record<KnownErrorCode, { status: number; message: str
   ACCOUNT_DISABLED: { status: 403, message: "Account is disabled" },
   PASSWORD_RESET_REQUIRED: { status: 403, message: "Password reset required" },
   LAST_TEAM_LEAD: { status: 400, message: "Cannot remove or disable the last active team lead" },
+  SERVICE_POINT_NAME_EXISTS: { status: 409, message: "A service point with this name already exists" },
 };
 
 export class AppError extends Error {

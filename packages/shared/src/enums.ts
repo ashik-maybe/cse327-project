@@ -31,18 +31,24 @@ export const CASE_SOURCES = {
   voice: "voice",
 } as const;
 
+// Must stay identical to createSafetySchema.incidentType in
+// schemas/safety.ts and the safety_reports DB enum (enforced by
+// contract-drift.test.ts).
 export const SAFETY_TYPES = {
   threat: "threat",
   harassment: "harassment",
-  violence: "violence",
-  suspicious_activity: "suspicious_activity",
   other: "other",
 } as const;
 
+// Must stay identical to safetyStatusSchema in schemas/safety.ts and the
+// safety_reports DB enum (enforced by contract-drift.test.ts).
 export const SAFETY_STATUSES = {
   new: "new",
   acknowledged: "acknowledged",
+  in_progress: "in_progress",
+  needs_follow_up: "needs_follow_up",
   resolved: "resolved",
+  safe: "safe",
 } as const;
 
 export const SERVICE_CATEGORIES = {

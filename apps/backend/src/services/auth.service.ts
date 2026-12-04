@@ -55,7 +55,7 @@ export const login = async (email: string, password: string) => {
     .where(eq(sql`lower(${users.email})`, normalizedEmail))
     .limit(1);
   if (!row || !row.passwordHash || !(await compare(password, row.passwordHash))) {
-    throw new Error("INVALID_CREDENTIALS");
+    throw new AppError("INVALID_CREDENTIALS");
   }
   if (row.isDisabled) throw new AppError("ACCOUNT_DISABLED");
   return {
