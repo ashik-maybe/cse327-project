@@ -8,6 +8,10 @@ DB_URL="postgres://campbridge:campbridge@localhost:5432/${DB_NAME}"
 SERVER_PID=""
 CLEANED_UP=0
 
+SMOKE_PORT="${SMOKE_PORT:-4099}"
+SMOKE_LOG="/tmp/campbridge-smoke.log"
+SMOKE_JAR="/tmp/campbridge-smoke.jar"
+
 cleanup() {
 	local exit_code=$?
 	((CLEANED_UP)) && return "$exit_code"
@@ -18,7 +22,12 @@ cleanup() {
 		wait "$SERVER_PID" 2>/dev/null || true
 	fi
 	podman compose -f "$COMPOSE_FILE" exec -T db psql -U campbridge -d postgres -c "DROP DATABASE IF EXISTS ${DB_NAME};" >/dev/null 2>&1 || true
-	rm -f /tmp/campbridge-smoke.jar /tmp/campbridge-smoke.log
+	if [[ "$exit_code" -ne 0 && -f "$SMOKE_LOG" ]]; then
+		echo "smoke: FAILED (exit $exit_code). Last backend log lines ($SMOKE_LOG):" >&2
+		tail -n 50 "$SMOKE_LOG" >&2 || true
+	else
+		rm -f "$SMOKE_JAR" "$SMOKE_LOG"
+	fi
 	return "$exit_code"
 }
 trap cleanup INT TERM EXIT
@@ -31,6 +40,14 @@ command -v bun >/dev/null 2>&1 || {
 	echo "smoke: bun is required" >&2
 	exit 1
 }
+command -v curl >/dev/null 2>&1 || {
+	echo "smoke: curl is required" >&2
+	exit 1
+}
+if (echo >"/dev/tcp/127.0.0.1/${SMOKE_PORT}") 2>/dev/null; then
+	echo "smoke: port ${SMOKE_PORT} is already in use (set SMOKE_PORT to a free port)" >&2
+	exit 1
+fi
 
 podman compose -f "$COMPOSE_FILE" up -d db >/dev/null
 for _ in {1..30}; do
@@ -45,29 +62,32 @@ podman compose -f "$COMPOSE_FILE" exec -T db psql -U campbridge -d postgres -c "
 	cd "$ROOT_DIR/apps/backend"
 	DATABASE_URL="$DB_URL" bun run db:migrate
 	SEED_DEMO=1 DATABASE_URL="$DB_URL" bun run db:seed
-) >/dev/null
+) >>"$SMOKE_LOG" 2>&1
 
 (
 	cd "$ROOT_DIR/apps/backend"
-	exec env DATABASE_URL="$DB_URL" NODE_ENV=development PORT=4099 \
+	exec env DATABASE_URL="$DB_URL" NODE_ENV=development PORT="$SMOKE_PORT" \
 		AUTH_COOKIE_NAME=campbridge_session CORS_ORIGIN=http://localhost:3000 bun src/index.ts
-) >/tmp/campbridge-smoke.log 2>&1 &
+) >>"$SMOKE_LOG" 2>&1 &
 SERVER_PID=$!
 
 for _ in {1..30}; do
-	curl -sf http://localhost:4099/api/health >/dev/null 2>&1 && break
+	curl -sf "http://localhost:${SMOKE_PORT}/api/health" >/dev/null 2>&1 && break
 	sleep 1
 done
 
-curl -sf http://localhost:4099/api/health >/dev/null
-curl -sf http://localhost:4099/api/ready >/dev/null
-curl -sf -c /tmp/campbridge-smoke.jar -X POST http://localhost:4099/api/auth/login \
+curl -sf "http://localhost:${SMOKE_PORT}/api/health" >/dev/null || {
+	echo "smoke: backend did not become ready within 30s on port ${SMOKE_PORT}" >&2
+	exit 1
+}
+curl -sf "http://localhost:${SMOKE_PORT}/api/ready" >/dev/null
+curl -sf -c "$SMOKE_JAR" -X POST "http://localhost:${SMOKE_PORT}/api/auth/login" \
 	-H 'content-type: application/json' \
 	-d '{"email":"volunteer@campbridge.local","password":"demo1234"}' >/dev/null
-curl -sf -b /tmp/campbridge-smoke.jar http://localhost:4099/api/cases >/dev/null
-curl -sf -b /tmp/campbridge-smoke.jar http://localhost:4099/api/cases/export >/dev/null
-curl -sf -b /tmp/campbridge-smoke.jar http://localhost:4099/api/safety >/dev/null
-curl -sf -b /tmp/campbridge-smoke.jar -X POST http://localhost:4099/api/ai/case-intake \
+curl -sf -b "$SMOKE_JAR" "http://localhost:${SMOKE_PORT}/api/cases" >/dev/null
+curl -sf -b "$SMOKE_JAR" "http://localhost:${SMOKE_PORT}/api/cases/export" >/dev/null
+curl -sf -b "$SMOKE_JAR" "http://localhost:${SMOKE_PORT}/api/safety" >/dev/null
+curl -sf -b "$SMOKE_JAR" -X POST "http://localhost:${SMOKE_PORT}/api/ai/case-intake" \
 	-H 'content-type: application/json' -d '{"sampleId":"sample-1"}' >/dev/null
 
 echo "smoke: health, ready, login, cases, export, safety and AI endpoints passed"

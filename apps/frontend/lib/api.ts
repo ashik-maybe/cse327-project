@@ -327,6 +327,7 @@ export const safetyApi = {
     originalDescription?: string
     storeOriginal?: boolean
     approximateLocation?: string
+    occurredAt?: string
     urgency: SafetyRecord["urgency"]
   }) => post<SafetyRecord>("/safety", input),
   update: (id: string, input: { status?: SafetyRecord["status"]; assignedTo?: string | null; needsFollowUp?: boolean; responseChecklist?: Array<{ label: string; done: boolean }> }) =>

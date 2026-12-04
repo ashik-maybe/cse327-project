@@ -37,7 +37,18 @@ function captureCookies(jar, res) {
   }
 }
 
+const REQUEST_TIMEOUT_MS = Number(process.env.E2E_TIMEOUT_MS || 15000);
+const GLOBAL_DEADLINE_MS = Number(process.env.E2E_GLOBAL_TIMEOUT_MS || 120000);
+const deadline = Date.now() + GLOBAL_DEADLINE_MS;
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
 async function req(name, method, path, { jar, json, expect = [200] } = {}) {
+  if (Date.now() > deadline) {
+    throw new Error(`global e2e deadline (${GLOBAL_DEADLINE_MS}ms) exceeded before ${name}`);
+  }
   const res = await fetch(`${base}${path}`, {
     method,
     headers: {
@@ -45,6 +56,7 @@ async function req(name, method, path, { jar, json, expect = [200] } = {}) {
       ...(jar ? cookieHeader(jar) : {}),
     },
     body: json !== undefined ? JSON.stringify(json) : undefined,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (jar) captureCookies(jar, res);
   const text = await res.text();
@@ -82,12 +94,23 @@ async function main() {
     },
   });
   const caseId = created.body?.case?.id || created.body?.id;
-  if (!caseId) throw new Error("create case did not return case id");
+  assert(caseId, "create case did not return case id");
+  assert(created.body?.case?.created === true, "create case did not report created=true");
+  assert(created.body?.case?.summary === "E2E proof case", "created case summary mismatch");
 
-  await req("list cases", "GET", "/api/cases?scope=mine&limit=5", { jar: volJar, expect: [200] });
-  await req("mark contacted", "POST", `/api/cases/${caseId}/mark-contacted`, { jar: volJar, expect: [200] });
-  await req("export redacted csv", "GET", "/api/cases/export?mode=redacted", { jar: volJar, expect: [200] });
-  await req("create safety report", "POST", "/api/safety", {
+  const listed = await req("list cases", "GET", "/api/cases?scope=mine&limit=5", { jar: volJar, expect: [200] });
+  assert(Array.isArray(listed.body?.items), "list cases did not return items array");
+  assert(listed.body.items.some((c) => c.id === caseId), "created case missing from mine list");
+
+  const contacted = await req("mark contacted", "POST", `/api/cases/${caseId}/mark-contacted`, { jar: volJar, expect: [200] });
+  assert(contacted.body?.lastContactedAt, "mark-contacted did not set lastContactedAt");
+  assert(!contacted.body?.nextContactAt, "mark-contacted did not clear nextContactAt");
+
+  const exported = await req("export redacted csv", "GET", "/api/cases/export?mode=redacted", { jar: volJar, expect: [200] });
+  assert(exported.text.startsWith("id,category,urgency,status"), "export csv header mismatch (redacted mode)");
+  assert(exported.res.headers.get("x-export-truncated") !== null, "export missing x-export-truncated header");
+
+  const safety = await req("create safety report", "POST", "/api/safety", {
     jar: volJar,
     expect: [200, 201],
     json: {
@@ -97,10 +120,15 @@ async function main() {
       urgency: "low",
     },
   });
+  assert(safety.body?.id, "create safety report did not return id");
+  assert(safety.body?.status === "new", "created safety report status is not new");
+  assert(!("originalDescription" in (safety.body ?? {})), "safety response leaked originalDescription");
 
   const leadJar = new Map();
   await req("lead login", "POST", "/api/auth/login", { jar: leadJar, json: lead, expect: [200] });
-  await req("audit logs (lead)", "GET", "/api/audit-logs?limit=10", { jar: leadJar, expect: [200] });
+  const audits = await req("audit logs (lead)", "GET", "/api/audit-logs?limit=10", { jar: leadJar, expect: [200] });
+  assert(Array.isArray(audits.body), "audit logs did not return an array");
+  assert(audits.body.some((entry) => entry.action === "case.export"), "audit logs missing case.export entry");
 
   console.log("PASS: API E2E proof flow completed");
 }

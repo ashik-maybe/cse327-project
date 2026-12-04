@@ -20,22 +20,25 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { useAuth } from "@/lib/auth"
 import { ApiError, safetyApi, usersApi, type SafetyRecord } from "@/lib/api"
+import { intlLocale, useI18n } from "@/lib/i18n"
 
 const SAFETY_STATUSES = ["new", "acknowledged", "in_progress", "needs_follow_up", "resolved", "safe"] as const
 
-function formatDateTime(value?: string | null) {
+function formatDateTime(value: string | null | undefined, locale: string) {
   if (!value) return "—"
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
+  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
 }
 
-function safetyEventLabel(type: string): string {
+type Translate = ReturnType<typeof useI18n>["t"]
+
+function safetyEventLabel(type: string, t: Translate): string {
   const labels: Record<string, string> = {
-    safety_created: "Report created",
-    status_changed: "Status changed",
-    assigned: "Assigned",
-    unassigned: "Unassigned",
-    follow_up_changed: "Follow-up changed",
-    checklist_updated: "Checklist updated",
+    safety_created: t("safety_detail.event_created"),
+    status_changed: t("safety_detail.event_status"),
+    assigned: t("safety_detail.event_assigned"),
+    unassigned: t("safety_detail.event_unassigned"),
+    follow_up_changed: t("safety_detail.event_follow_up"),
+    checklist_updated: t("safety_detail.event_checklist"),
   }
   return labels[type] ?? type.replaceAll("_", " ")
 }
@@ -76,6 +79,7 @@ export default function SafetyDetailPage() {
   const params = useParams<{ id: string }>()
   const id = params.id
   const { user } = useAuth()
+  const { t, locale } = useI18n()
   const isLead = user?.role === "team_lead"
   const queryClient = useQueryClient()
   const [checklistDraft, setChecklistDraft] = useState<ChecklistItem[] | null>(null)
@@ -115,7 +119,7 @@ export default function SafetyDetailPage() {
     return JSON.stringify(checklistDraft) !== JSON.stringify(parseChecklist(report?.responseChecklist))
   }, [checklistDraft, report?.responseChecklist])
 
-  if (reportQuery.isLoading) return <LoadingState label="Loading safety report…" />
+  if (reportQuery.isLoading) return <LoadingState label={t("safety_detail.loading")} />
 
   if (reportQuery.isError) {
     const err = reportQuery.error
@@ -124,12 +128,12 @@ export default function SafetyDetailPage() {
       <div className="space-y-4">
         <Button variant="ghost" size="sm" render={<Link href="/safety" />}>
           <ArrowLeft data-icon="inline-start" aria-hidden />
-          Back to safety
+          {t("safety.back_to_safety")}
         </Button>
         <ErrorState
-          title={forbidden ? "You cannot view this report" : "Could not load this report"}
-          description={forbidden ? "It may belong to another user or not exist." : "Check your connection and try again."}
-          action={<Button variant="outline" size="sm" onClick={() => void reportQuery.refetch()}>Retry</Button>}
+          title={forbidden ? t("safety_detail.cannot_view") : t("safety_detail.load_error")}
+          description={forbidden ? t("safety_detail.forbidden_desc") : t("safety.error_desc")}
+          action={<Button variant="outline" size="sm" onClick={() => void reportQuery.refetch()}>{t("action.retry")}</Button>}
         />
       </div>
     )
@@ -139,7 +143,7 @@ export default function SafetyDetailPage() {
 
   const assigneeName = report.assignedTo
     ? volunteersQuery.data?.find((v) => v.id === report.assignedTo)?.name ?? report.assignedTo.slice(0, 8)
-    : "Unassigned"
+    : t("safety_detail.unassigned")
 
   const saveChecklist = () => {
     updateMutation.mutate({ responseChecklist: checklist }, { onSuccess: () => setChecklistDraft(null) })
@@ -150,40 +154,40 @@ export default function SafetyDetailPage() {
       <div>
         <Button variant="ghost" size="sm" className="-ml-2 mb-2" render={<Link href="/safety" />}>
           <ArrowLeft data-icon="inline-start" aria-hidden />
-          Back to safety
+          {t("safety.back_to_safety")}
         </Button>
-        <h1 className="text-2xl font-semibold tracking-tight">Safety report</h1>
-        <p className="text-sm text-muted-foreground">Anonymized report details and response workflow. Original identifying details are not shown.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("safety_detail.title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("safety_detail.subtitle")}</p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader><CardTitle className="text-base">Details</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">{t("safety_detail.details")}</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm whitespace-pre-wrap">{report.anonymizedDescription}</p>
             <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Incident type"><span className="capitalize">{report.incidentType}</span></Field>
-              <Field label="Urgency"><span className="capitalize">{report.urgency}</span></Field>
-              <Field label="Status"><span className="capitalize">{report.status.replaceAll("_", " ")}</span></Field>
-              <Field label="Needs follow-up">{report.needsFollowUp ? "Yes" : "No"}</Field>
-              <Field label="Approximate location">{report.approximateLocation || "Not specified"}</Field>
-              <Field label="Assigned to">{assigneeName}</Field>
-              <Field label="Occurred">{formatDateTime((report as { occurredAt?: string | null }).occurredAt)}</Field>
-              <Field label="Created">{formatDateTime(report.createdAt)}</Field>
-              <Field label="Updated">{formatDateTime(report.updatedAt)}</Field>
+              <Field label={t("safety.incident_type")}>{t(`safety.type_${report.incidentType}`)}</Field>
+              <Field label={t("safety_detail.urgency_field")}>{t(`urgency.${report.urgency}`)}</Field>
+              <Field label={t("safety_detail.status_field")}>{t(`status.${report.status}`)}</Field>
+              <Field label={t("safety_detail.needs_follow_up_field")}>{report.needsFollowUp ? t("common.yes") : t("common.no")}</Field>
+              <Field label={t("safety.approximate_location")}>{report.approximateLocation || t("safety_detail.not_specified")}</Field>
+              <Field label={t("safety_detail.assigned_to")}>{assigneeName}</Field>
+              <Field label={t("safety_detail.occurred")}>{formatDateTime((report as { occurredAt?: string | null }).occurredAt, locale)}</Field>
+              <Field label={t("safety_detail.created")}>{formatDateTime(report.createdAt, locale)}</Field>
+              <Field label={t("safety_detail.updated")}>{formatDateTime(report.updatedAt, locale)}</Field>
             </dl>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-base">Lead actions</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">{t("safety_detail.lead_actions")}</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            {!isLead ? <p className="text-sm text-muted-foreground">Only team leads can update safety workflow fields.</p> : null}
+            {!isLead ? <p className="text-sm text-muted-foreground">{t("safety_detail.lead_only_note")}</p> : null}
 
             {isLead ? (
               <>
                 <div className="space-y-1.5">
-                  <Label htmlFor="safety-status">Status</Label>
+                  <Label htmlFor="safety-status">{t("safety_detail.status_field")}</Label>
                   <Select
                     value={report.status}
                     disabled={updateMutation.isPending}
@@ -192,14 +196,14 @@ export default function SafetyDetailPage() {
                     <SelectTrigger id="safety-status" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {SAFETY_STATUSES.map((status) => (
-                        <SelectItem key={status} value={status}>{status.replaceAll("_", " ")}</SelectItem>
+                        <SelectItem key={status} value={status}>{t(`status.${status}`)}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="safety-assignee">Assignee</Label>
+                  <Label htmlFor="safety-assignee">{t("safety_detail.assignee")}</Label>
                   <Select
                     value={report.assignedTo ?? "unassigned"}
                     disabled={updateMutation.isPending}
@@ -210,25 +214,26 @@ export default function SafetyDetailPage() {
                   >
                     <SelectTrigger id="safety-assignee" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                      <SelectItem value="unassigned">{t("safety_detail.unassigned")}</SelectItem>
                       {volunteersQuery.data?.map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
-                  {volunteersQuery.isError ? <p className="text-xs text-destructive" role="alert">Could not load volunteers.</p> : null}
+                  {volunteersQuery.isError ? <p className="text-xs text-destructive" role="alert">{t("safety_detail.volunteers_error")}</p> : null}
                 </div>
 
-                <label className="flex items-center gap-2 text-sm">
+                <label htmlFor="needs-followup" className="flex items-center gap-2 text-sm">
                   <input
+                    id="needs-followup"
                     type="checkbox"
                     checked={Boolean(report.needsFollowUp)}
                     disabled={updateMutation.isPending}
                     onChange={(e) => updateMutation.mutate({ needsFollowUp: e.target.checked })}
                   />
-                  Needs follow-up
+                  {t("safety_detail.needs_follow_up_field")}
                 </label>
 
                 {updateMutation.isError ? (
-                  <Alert variant="destructive"><AlertDescription>{updateMutation.error instanceof Error ? updateMutation.error.message : "Could not update report."}</AlertDescription></Alert>
+                  <Alert variant="destructive"><AlertDescription>{updateMutation.error instanceof Error ? updateMutation.error.message : t("safety_detail.update_error")}</AlertDescription></Alert>
                 ) : null}
               </>
             ) : null}
@@ -237,16 +242,16 @@ export default function SafetyDetailPage() {
       </div>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Response checklist</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-base">{t("safety_detail.checklist_title")}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          {!isLead ? <p className="text-sm text-muted-foreground">Checklist is visible to authorized users; only team leads can edit it.</p> : null}
-          {checklist.length === 0 ? <p className="text-sm text-muted-foreground">No checklist items yet.</p> : null}
+          {!isLead ? <p className="text-sm text-muted-foreground">{t("safety_detail.checklist_lead_note")}</p> : null}
+          {checklist.length === 0 ? <p className="text-sm text-muted-foreground">{t("safety_detail.checklist_empty")}</p> : null}
           <ul className="space-y-2">
             {checklist.map((item, index) => (
               <li key={`${item.label}-${index}`} className="flex items-center gap-2 rounded-md border p-2">
                 <button
                   type="button"
-                  className="inline-flex items-center gap-2 text-left text-sm"
+                  className="inline-flex min-h-11 items-center gap-2 text-left text-sm"
                   disabled={!isLead}
                   onClick={() => {
                     const next = checklist.map((c, i) => i === index ? { ...c, done: !c.done } : c)
@@ -257,7 +262,7 @@ export default function SafetyDetailPage() {
                   <span className={item.done ? "text-muted-foreground line-through" : ""}>{item.label}</span>
                 </button>
                 {isLead ? (
-                  <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={`Remove ${item.label}`} onClick={() => setChecklistDraft(checklist.filter((_, i) => i !== index))}>
+                  <Button type="button" variant="ghost" size="sm" className="ml-auto min-h-11 min-w-11" aria-label={`${t("safety_detail.remove")} ${item.label}`} onClick={() => setChecklistDraft(checklist.filter((_, i) => i !== index))}>
                     <Trash data-icon="inline-start" aria-hidden />
                   </Button>
                 ) : null}
@@ -268,10 +273,11 @@ export default function SafetyDetailPage() {
           {isLead ? (
             <div className="space-y-2">
               <div className="flex gap-2">
-                <Input value={newChecklistItem} onChange={(e) => setNewChecklistItem(e.target.value)} placeholder="Add checklist item" aria-label="New checklist item" />
+                <Input value={newChecklistItem} onChange={(e) => setNewChecklistItem(e.target.value)} placeholder={t("safety_detail.new_item_placeholder")} aria-label={t("safety_detail.new_item_aria")} />
                 <Button
                   type="button"
                   variant="outline"
+                  className="min-h-11"
                   disabled={!newChecklistItem.trim()}
                   onClick={() => {
                     const label = newChecklistItem.trim()
@@ -281,15 +287,15 @@ export default function SafetyDetailPage() {
                   }}
                 >
                   <Plus data-icon="inline-start" aria-hidden />
-                  Add
+                  {t("safety_detail.add")}
                 </Button>
               </div>
               <div className="flex gap-2">
-                <Button type="button" size="sm" disabled={updateMutation.isPending || !checklistDirty} onClick={saveChecklist}>
-                  {updateMutation.isPending ? "Saving…" : "Save checklist"}
+                <Button type="button" size="sm" className="min-h-11" disabled={updateMutation.isPending || !checklistDirty} onClick={saveChecklist}>
+                  {updateMutation.isPending ? t("safety.saving") : t("safety_detail.save_checklist")}
                 </Button>
                 {checklistDraft !== null ? (
-                  <Button type="button" size="sm" variant="ghost" disabled={updateMutation.isPending} onClick={() => setChecklistDraft(null)}>Cancel changes</Button>
+                  <Button type="button" size="sm" variant="ghost" className="min-h-11" disabled={updateMutation.isPending} onClick={() => setChecklistDraft(null)}>{t("safety_detail.cancel_changes")}</Button>
                 ) : null}
               </div>
             </div>
@@ -298,18 +304,18 @@ export default function SafetyDetailPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Timeline</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-base">{t("safety_detail.timeline")}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          {eventsQuery.isLoading ? <LoadingState label="Loading timeline…" /> : null}
-          {eventsQuery.isError ? <ErrorState title="Could not load timeline" description="Try again in a moment." /> : null}
+          {eventsQuery.isLoading ? <LoadingState label={t("safety_detail.timeline_loading")} /> : null}
+          {eventsQuery.isError ? <ErrorState title={t("safety_detail.timeline_error")} description={t("safety_detail.timeline_error_desc")} /> : null}
           {!eventsQuery.isLoading && !eventsQuery.isError && (eventsQuery.data?.length ?? 0) === 0 ? (
-            <EmptyState title="No timeline yet" description="Safety report activity will appear here." />
+            <EmptyState title={t("safety_detail.timeline_empty")} description={t("safety_detail.timeline_empty_desc")} />
           ) : null}
           <ul className="space-y-2">
             {eventsQuery.data?.map((event) => (
               <li key={event.id} className="rounded-lg border p-3">
-                <p className="text-sm font-medium">{event.message || safetyEventLabel(event.type)}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{safetyEventLabel(event.type)} · {event.actorName ?? "System"} · {formatDateTime(event.createdAt)}</p>
+                <p className="text-sm font-medium">{event.message || safetyEventLabel(event.type, t)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{safetyEventLabel(event.type, t)} · {event.actorName ?? t("safety_detail.system")} · {formatDateTime(event.createdAt, locale)}</p>
               </li>
             ))}
           </ul>

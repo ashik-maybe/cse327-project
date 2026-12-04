@@ -54,8 +54,11 @@ export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
     }
   )
   .post("/logout", async ({ set, user }) => {
-    const current = requireUser(user);
-    await revokeSessions(current.id);
+    // Idempotent: always clear the cookie, even when the presented session
+    // is already invalid/expired/revoked. The frontend relies on this to
+    // break the stale-cookie redirect loop (proxy only sees cookie
+    // presence; an invalid cookie would otherwise bounce login<->dashboard).
+    if (user) await revokeSessions(user.id);
     set.headers["Set-Cookie"] = sessionCookie("", 0);
     return { ok: true };
   })

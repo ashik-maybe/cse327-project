@@ -44,8 +44,10 @@ bun run verify
 cd apps/frontend && bun run build
 ```
 
-`verify` runs the shared/backend/frontend typechecks, the backend tests, and
-the frontend lint.
+`verify` runs the shared/backend/frontend typechecks, the backend and
+frontend unit tests, and the frontend lint. Against a Postgres test
+database, `cd apps/backend && bun run test:integration` runs the HTTP/DB
+integration suite.
 
 ## Containers
 

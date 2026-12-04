@@ -110,17 +110,17 @@ export default function RegisterPage() {
             >
             <div className="space-y-1.5">
               <Label htmlFor="name">{t("auth.full_name")}</Label>
-              <Input id="name" autoComplete="name" aria-invalid={Boolean(form.formState.errors.name)} {...form.register("name")} />
+              <Input id="name" autoComplete="name" aria-invalid={Boolean(form.formState.errors.name)} aria-describedby={form.formState.errors.name ? "name-error" : undefined} {...form.register("name")} />
               {form.formState.errors.name ? (
-                <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
+                <p id="name-error" className="text-xs text-destructive">{form.formState.errors.name.message}</p>
               ) : null}
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="email">{t("auth.email")}</Label>
-              <Input id="email" type="email" autoComplete="email" aria-invalid={Boolean(form.formState.errors.email)} {...form.register("email")} />
+              <Input id="email" type="email" autoComplete="email" aria-invalid={Boolean(form.formState.errors.email)} aria-describedby={form.formState.errors.email ? "email-error" : undefined} {...form.register("email")} />
               {form.formState.errors.email ? (
-                <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>
+                <p id="email-error" className="text-xs text-destructive">{form.formState.errors.email.message}</p>
               ) : null}
             </div>
 
@@ -130,17 +130,17 @@ export default function RegisterPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="password">{t("auth.password")}</Label>
-              <Input id="password" type="password" autoComplete="new-password" aria-invalid={Boolean(form.formState.errors.password)} {...form.register("password")} />
+              <Input id="password" type="password" autoComplete="new-password" aria-invalid={Boolean(form.formState.errors.password)} aria-describedby={form.formState.errors.password ? "password-error" : undefined} {...form.register("password")} />
               {form.formState.errors.password ? (
-                <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
+                <p id="password-error" className="text-xs text-destructive">{form.formState.errors.password.message}</p>
               ) : null}
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="confirmPassword">{t("auth.confirm_password")}</Label>
-              <Input id="confirmPassword" type="password" autoComplete="new-password" aria-invalid={Boolean(form.formState.errors.confirmPassword)} {...form.register("confirmPassword")} />
+              <Input id="confirmPassword" type="password" autoComplete="new-password" aria-invalid={Boolean(form.formState.errors.confirmPassword)} aria-describedby={form.formState.errors.confirmPassword ? "confirmPassword-error" : undefined} {...form.register("confirmPassword")} />
               {form.formState.errors.confirmPassword ? (
-                <p className="text-xs text-destructive">{form.formState.errors.confirmPassword.message}</p>
+                <p id="confirmPassword-error" className="text-xs text-destructive">{form.formState.errors.confirmPassword.message}</p>
               ) : null}
             </div>
 

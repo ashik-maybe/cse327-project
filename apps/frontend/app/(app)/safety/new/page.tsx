@@ -17,12 +17,14 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { ApiError, aiApi, safetyApi } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 
 type Values = z.infer<typeof createSafetySchema>
 
 export default function NewSafetyReportPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const { t } = useI18n()
   const form = useForm<Values>({
     resolver: zodResolver(createSafetySchema),
     defaultValues: { incidentType: "other", urgency: "medium", anonymizedDescription: "", storeOriginal: false },
@@ -32,6 +34,7 @@ export default function NewSafetyReportPage() {
   const [sourceText, setSourceText] = useState("")
   const [redactionCount, setRedactionCount] = useState<number | null>(null)
   const [anonymizeProvider, setAnonymizeProvider] = useState<string | null>(null)
+  const [consentError, setConsentError] = useState<string | null>(null)
 
   const anonymize = useMutation({
     mutationFn: (text: string) => aiApi.anonymize(text),
@@ -45,7 +48,7 @@ export default function NewSafetyReportPage() {
     anonymize.error instanceof ApiError
       ? anonymize.error.message
       : anonymize.error
-        ? "Could not anonymize the text. You can still write the description manually."
+        ? t("safety.anonymize_error")
         : null
   const create = useMutation({
     mutationFn: safetyApi.create,
@@ -55,46 +58,61 @@ export default function NewSafetyReportPage() {
       router.replace("/safety")
     },
   })
-  const error = create.error instanceof ApiError ? create.error.message : create.error ? "Could not save report." : null
+  const error = create.error instanceof ApiError ? create.error.message : create.error ? t("safety.save_error") : null
+
+  const handleSubmit = (values: Values) => {
+    setConsentError(null)
+    if (values.storeOriginal && !sourceText.trim()) {
+      setConsentError(t("safety.original_required"))
+      return
+    }
+    create.mutate({
+      ...values,
+      occurredAt: values.occurredAt ? new Date(values.occurredAt).toISOString() : undefined,
+      ...(values.storeOriginal
+        ? { originalDescription: sourceText.trim() }
+        : { storeOriginal: false, originalDescription: undefined }),
+    })
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <Button variant="ghost" size="sm" className="-ml-2" render={<Link href="/safety" />}>
-        <ArrowLeft data-icon="inline-start" aria-hidden /> Back to safety
+        <ArrowLeft data-icon="inline-start" aria-hidden /> {t("safety.back_to_safety")}
       </Button>
       <Card>
-        <CardHeader><CardTitle>New safety report</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{t("safety.new_report")}</CardTitle></CardHeader>
         <CardContent>
-          <form className="space-y-4" onSubmit={form.handleSubmit((values) => create.mutate(values))} noValidate>
+          <form className="space-y-4" onSubmit={form.handleSubmit(handleSubmit)} noValidate>
             <div className="space-y-1.5">
-              <Label htmlFor="incidentType">Incident type</Label>
-              <Select value={incidentType} onValueChange={(value) => form.setValue("incidentType", value as Values["incidentType"], { shouldValidate: true })}>
+              <Label htmlFor="incidentType">{t("safety.incident_type")}</Label>
+              <Select value={incidentType} onValueChange={(value) => { if (value) form.setValue("incidentType", value as Values["incidentType"], { shouldValidate: true }) }}>
                 <SelectTrigger id="incidentType"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="threat">Threat</SelectItem>
-                  <SelectItem value="harassment">Harassment</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
+                  <SelectItem value="threat">{t("safety.type_threat")}</SelectItem>
+                  <SelectItem value="harassment">{t("safety.type_harassment")}</SelectItem>
+                  <SelectItem value="other">{t("safety.type_other")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="urgency">Urgency</Label>
-              <Select value={urgency} onValueChange={(value) => form.setValue("urgency", value as Values["urgency"], { shouldValidate: true })}>
+              <Label htmlFor="urgency">{t("safety.urgency_label")}</Label>
+              <Select value={urgency} onValueChange={(value) => { if (value) form.setValue("urgency", value as Values["urgency"], { shouldValidate: true }) }}>
                 <SelectTrigger id="urgency"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="low">Low</SelectItem>
-                  <SelectItem value="medium">Medium</SelectItem>
-                  <SelectItem value="high">High</SelectItem>
-                  <SelectItem value="critical">Critical</SelectItem>
+                  <SelectItem value="low">{t("urgency.low")}</SelectItem>
+                  <SelectItem value="medium">{t("urgency.medium")}</SelectItem>
+                  <SelectItem value="high">{t("urgency.high")}</SelectItem>
+                  <SelectItem value="critical">{t("urgency.critical")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5 rounded-md border bg-muted/30 p-3">
-              <Label htmlFor="sourceText">Original note (not saved)</Label>
+              <Label htmlFor="sourceText">{t("safety.original_note")}</Label>
               <Textarea
                 id="sourceText"
                 rows={4}
-                placeholder="Paste the original note with names, phone numbers, or other identifying details…"
+                placeholder={t("safety.original_note_hint")}
                 value={sourceText}
                 onChange={(event) => setSourceText(event.target.value)}
               />
@@ -107,12 +125,12 @@ export default function NewSafetyReportPage() {
                   onClick={() => anonymize.mutate(sourceText.trim())}
                 >
                   <Eraser data-icon="inline-start" aria-hidden />
-                  {anonymize.isPending ? "Anonymizing…" : "Anonymize preview"}
+                  {anonymize.isPending ? t("safety.anonymizing") : t("safety.anonymize_preview")}
                 </Button>
                 {redactionCount !== null ? (
                   <span className="text-xs text-muted-foreground">
-                    {redactionCount} redaction{redactionCount === 1 ? "" : "s"}
-                    {anonymizeProvider ? ` · provider: ${anonymizeProvider}` : ""}
+                    {redactionCount} {redactionCount === 1 ? t("safety.redaction") : t("safety.redactions")}
+                    {anonymizeProvider ? ` · ${t("safety.provider_label")}: ${anonymizeProvider}` : ""}
                   </span>
                 ) : null}
               </div>
@@ -121,21 +139,39 @@ export default function NewSafetyReportPage() {
                   <AlertDescription>{anonymizeError}</AlertDescription>
                 </Alert>
               ) : null}
+              <label htmlFor="storeOriginal" className="flex items-start gap-2 text-sm">
+                <input id="storeOriginal" type="checkbox" className="mt-0.5" {...form.register("storeOriginal")} />
+                <span>
+                  {t("safety.save_original")}
+                  <span className="block text-xs text-muted-foreground">{t("safety.save_original_hint")}</span>
+                </span>
+              </label>
+              {consentError ? <p className="text-xs text-destructive" role="alert">{consentError}</p> : null}
               <p className="text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">Privacy:</span> The original note stays on this device and is not stored. Only the anonymized description you submit is saved. Automatic redaction is best-effort and can miss names or locations in running text — review the preview and remove identifying details yourself before submitting.
+                <span className="font-medium text-foreground">Privacy:</span> {t("safety.privacy_note")}
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="anonymizedDescription">Anonymized description</Label>
-              <Textarea id="anonymizedDescription" rows={6} {...form.register("anonymizedDescription")} />
-              {form.formState.errors.anonymizedDescription ? <p className="text-xs text-destructive">{form.formState.errors.anonymizedDescription.message}</p> : null}
+              <Label htmlFor="anonymizedDescription">{t("safety.anonymized_description")}</Label>
+              <Textarea
+                id="anonymizedDescription"
+                rows={6}
+                aria-invalid={Boolean(form.formState.errors.anonymizedDescription)}
+                aria-describedby={form.formState.errors.anonymizedDescription ? "anonymizedDescription-error" : undefined}
+                {...form.register("anonymizedDescription")}
+              />
+              {form.formState.errors.anonymizedDescription ? <p id="anonymizedDescription-error" className="text-xs text-destructive">{form.formState.errors.anonymizedDescription.message}</p> : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="approximateLocation">Approximate location</Label>
+              <Label htmlFor="approximateLocation">{t("safety.approximate_location")}</Label>
               <Input id="approximateLocation" {...form.register("approximateLocation")} />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="occurredAt">{t("safety.occurred_at")}</Label>
+              <Input id="occurredAt" type="datetime-local" {...form.register("occurredAt")} />
+            </div>
             {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
-            <Button type="submit" disabled={create.isPending}>{create.isPending ? "Saving…" : "Submit report"}</Button>
+            <Button type="submit" disabled={create.isPending}>{create.isPending ? t("safety.saving") : t("safety.submit")}</Button>
           </form>
         </CardContent>
       </Card>

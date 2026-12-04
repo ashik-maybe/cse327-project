@@ -2,9 +2,7 @@ name: verify
 
 on:
   push:
-    branches: [shared]
   pull_request:
-    branches: [shared]
 
 jobs:
   verify:
@@ -24,8 +22,8 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://campbridge:campbridge@localhost:5432/campbridge_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
@@ -38,3 +36,36 @@ jobs:
       - name: Run HTTP and database integration tests
         run: bun run test:integration
         working-directory: apps/backend
+      - name: Check migration drift (schema.ts vs latest snapshot)
+        run: |
+          bun run db:generate
+          if [ -n "$(git status --porcelain -- apps/backend/drizzle)" ]; then
+            echo "drizzle-kit generate produced changes; schema.ts and the latest snapshot have drifted:"
+            git status --porcelain -- apps/backend/drizzle
+            exit 1
+          fi
+
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build backend and frontend images
+        run: |
+          docker build -f apps/backend/Containerfile -t campbridge-api:ci .
+          docker build -f apps/frontend/Containerfile -t campbridge-web:ci .
+      - name: Boot full stack and smoke endpoints
+        run: |
+          docker compose -f podman-compose.yml up -d --build
+          ok=""
+          for _ in $(seq 1 60); do
+            if curl -sf http://localhost:4000/api/health >/dev/null 2>&1; then ok=1; break; fi
+            sleep 2
+          done
+          if [ -z "$ok" ]; then
+            echo "API did not become healthy in time"
+            docker compose -f podman-compose.yml logs --tail=100 api db || true
+            exit 1
+          fi
+          curl -sf http://localhost:4000/api/ready >/dev/null
+          curl -sf -o /dev/null http://localhost:3000/login
+          docker compose -f podman-compose.yml down

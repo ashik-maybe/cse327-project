@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { SERVICE_CATEGORY_META, categoryLabel } from "@/components/map/categories"
 import { useAuth } from "@/lib/auth"
+import { useI18n } from "@/lib/i18n"
 import { ApiError, servicePointsApi, type ServicePointRecord } from "@/lib/api"
 import type { CreateServicePointInput } from "@campbridge/shared"
 
@@ -57,7 +58,8 @@ function toForm(point: ServicePointRecord): PointForm {
 }
 
 export default function ManageMapPage() {
-  const { user } = useAuth()
+  const { user, isLoading: authLoading } = useAuth()
+  const { locale } = useI18n()
   const isLead = user?.role === "team_lead"
   const queryClient = useQueryClient()
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -165,6 +167,10 @@ export default function ManageMapPage() {
     },
   })
 
+  if (authLoading) {
+    return <LoadingState label="Loading…" />
+  }
+
   if (!isLead) {
     return (
       <div className="space-y-4">
@@ -213,7 +219,7 @@ export default function ManageMapPage() {
                 <SelectContent>
                   {Object.keys(SERVICE_CATEGORY_META).map((key) => (
                     <SelectItem key={key} value={key}>
-                      {categoryLabel(key)}
+                      {categoryLabel(key, locale)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -349,7 +355,7 @@ export default function ManageMapPage() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-medium">{point.name}</p>
-                    <p className="text-sm text-muted-foreground">{categoryLabel(point.category)}</p>
+                    <p className="text-sm text-muted-foreground">{categoryLabel(point.category, locale)}</p>
                   </div>
                   <span className="rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">
                     {point.isActive ? "Active" : "Inactive"}

@@ -124,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Alert key={failure.id} variant="destructive">
                   <AlertDescription className="flex items-center justify-between gap-3">
                     <span>
-                      {failure.label} could not sync: {failure.error}
+                      {failure.label} {t("shell.sync_failed_suffix")}: {failure.error}
                     </span>
                     <span className="flex gap-3">
                       <button

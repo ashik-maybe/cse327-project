@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/lib/auth"
-import { useI18n } from "@/lib/i18n"
+import { intlLocale, useI18n } from "@/lib/i18n"
 import { auditLogsApi, authApi, usersApi, type ManagedUser } from "@/lib/api"
 import { notificationsSupported, notificationPermission, requestNotificationPermission, showLocalNotification } from "@/lib/notifications"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -15,9 +15,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ErrorState, LoadingState } from "@/components/states"
 import { useState } from "react"
 
-function formatDate(value?: string) {
+function formatDate(value: string | undefined, locale: string) {
   if (!value) return ""
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(value))
+  return new Intl.DateTimeFormat(intlLocale(locale), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(value))
 }
 
 export default function SettingsPage() {
@@ -410,7 +410,7 @@ export default function SettingsPage() {
                 <li key={entry.id} className="rounded-md border p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-medium">{entry.action}</p>
-                    <p className="text-xs text-muted-foreground">{formatDate(entry.createdAt)}</p>
+                    <p className="text-xs text-muted-foreground">{formatDate(entry.createdAt, locale)}</p>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     Actor: {entry.actorName ?? entry.actorEmail ?? entry.actorUserId ?? "system"} · Target: {entry.targetType}{entry.targetId ? ` (${entry.targetId.slice(0, 8)}…)` : ""}

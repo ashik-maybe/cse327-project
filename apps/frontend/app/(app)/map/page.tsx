@@ -21,6 +21,7 @@ import {
   SERVICE_CATEGORY_META,
 } from "@/components/map/categories"
 import { useAuth } from "@/lib/auth"
+import { useI18n } from "@/lib/i18n"
 import { servicePointsApi, type ServicePointRecord } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -64,6 +65,7 @@ function writeCache(category: string, points: ServicePointRecord[]) {
 
 export default function MapPage() {
   const { user } = useAuth()
+  const { locale } = useI18n()
   const [category, setCategory] = useState("all")
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null)
   const [search, setSearch] = useState("")
@@ -118,7 +120,7 @@ export default function MapPage() {
     const q = search.trim().toLowerCase()
     let list = points.filter((p) => {
       if (!q) return true
-      return [p.name, p.area ?? "", categoryLabel(p.category), p.openingHours ?? "", p.contactNote ?? ""].some((v) =>
+      return [p.name, p.area ?? "", categoryLabel(p.category, locale), p.openingHours ?? "", p.contactNote ?? ""].some((v) =>
         v.toLowerCase().includes(q),
       )
     })
@@ -126,7 +128,7 @@ export default function MapPage() {
       list = [...list].sort((a, b) => (distanceById[a.id] ?? Infinity) - (distanceById[b.id] ?? Infinity))
     }
     return list
-  }, [points, search, sortNearMe, userLocation, distanceById])
+  }, [points, search, sortNearMe, userLocation, distanceById, locale])
 
   const effectiveSelectedPointId =
     selectedPointId && visiblePoints?.some((point) => point.id === selectedPointId) ? selectedPointId : null
@@ -233,7 +235,7 @@ export default function MapPage() {
                   setCategory(filter.key)
                 }}
               >
-                {filter.label}
+                {filter.key === "all" ? filter.label : categoryLabel(filter.key, locale)}
               </Button>
             )
           })}
@@ -334,7 +336,7 @@ export default function MapPage() {
                   <MapPin className="size-4 shrink-0" style={{ color: categoryColor(selectedPoint.category) }} aria-hidden />
                   <h2 className="text-base font-semibold">{selectedPoint.name}</h2>
                 </div>
-                <p className="text-sm text-muted-foreground">{categoryLabel(selectedPoint.category)}</p>
+                <p className="text-sm text-muted-foreground">{categoryLabel(selectedPoint.category, locale)}</p>
                 {selectedPoint.area ? <p className="text-sm">{selectedPoint.area}</p> : null}
                 {selectedPoint.openingHours ? <p className="text-sm text-muted-foreground">{selectedPoint.openingHours}</p> : null}
                 <p className="text-xs text-muted-foreground">
@@ -456,7 +458,7 @@ export default function MapPage() {
                         />
                         <div>
                           <p className="font-medium">{point.name}</p>
-                          <p className="text-sm text-muted-foreground">{categoryLabel(point.category)}</p>
+                          <p className="text-sm text-muted-foreground">{categoryLabel(point.category, locale)}</p>
                         </div>
                       </div>
                       {point.area ? <p className="text-sm">{point.area}</p> : null}

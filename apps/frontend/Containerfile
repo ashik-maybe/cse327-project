@@ -1,5 +1,5 @@
-# Build with Bun against the workspace lockfile, then run the Next.js server
-# on the same glibc base so the native SWC binary installed at build time works.
+# Build with Bun against the workspace lockfile, then run the Next.js
+# standalone server on the pinned node runtime.
 FROM oven/bun:1.4.5 AS builder
 WORKDIR /app
 
@@ -14,19 +14,31 @@ COPY packages/shared ./packages/shared
 COPY apps/frontend ./apps/frontend
 
 WORKDIR /app/apps/frontend
+# NEXT_PUBLIC_* values are inlined at build time; they must be build args,
+# not runtime env. BACKEND_URL is used by next.config rewrites at build.
 ARG BACKEND_URL=http://api:4000
-ENV BACKEND_URL=$BACKEND_URL
+ARG NEXT_PUBLIC_API_BASE_URL=/api
+ARG NEXT_PUBLIC_DEMO_LOGIN=false
+ENV BACKEND_URL=$BACKEND_URL \
+    NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \
+    NEXT_PUBLIC_DEMO_LOGIN=$NEXT_PUBLIC_DEMO_LOGIN
 RUN bun run build
 
-FROM node:20-slim AS runner
-WORKDIR /app/apps/frontend
+FROM node:20.18.1-slim AS runner
+WORKDIR /app
 
-ENV NODE_ENV=production
-ENV PORT=3000
-ENV NEXT_PUBLIC_API_BASE_URL=/api
-ENV AUTH_COOKIE_NAME=campbridge_session
+ENV NODE_ENV=production \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0 \
+    AUTH_COOKIE_NAME=campbridge_session
 
-COPY --from=builder /app /app
+# Standalone output: traced server + minimal node_modules only.
+COPY --from=builder --chown=node:node /app/apps/frontend/.next/standalone ./
+COPY --from=builder --chown=node:node /app/apps/frontend/.next/static ./apps/frontend/.next/static
+COPY --from=builder --chown=node:node /app/apps/frontend/public ./apps/frontend/public
 
 EXPOSE 3000
-CMD ["npm", "start"]
+
+USER node
+
+CMD ["node", "apps/frontend/server.js"]

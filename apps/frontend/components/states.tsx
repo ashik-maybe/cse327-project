@@ -1,7 +1,7 @@
 "use client"
 
 import { WarningCircle, WifiSlash } from "@phosphor-icons/react"
-import { useI18n } from "@/lib/i18n"
+import { intlLocale, useI18n } from "@/lib/i18n"
 
 type StateProps = {
   title: string
@@ -52,7 +52,7 @@ export function OfflineBadge() {
   )
 }
 
-export function formatDateTime(value?: string | null) {
+export function formatDateTime(value?: string | null, locale?: string) {
   if (!value) return "—"
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
+  return new Intl.DateTimeFormat(locale ? intlLocale(locale) : undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
 }

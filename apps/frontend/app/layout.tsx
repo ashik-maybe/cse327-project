@@ -38,6 +38,13 @@ export default function RootLayout({
       className={cn("antialiased", fontMono.variable, "font-sans", ibmPlexSans.variable, sourceSans3Heading.variable)}
     >
       <body>
+        {/* Apply the stored locale to <html lang> before first paint so
+            screen readers announce Bangla UI with Bangla rules. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var l=localStorage.getItem('campbridge.locale');if(l==='bn'||l==='en'){document.documentElement.lang=l}}catch(e){}})();`,
+          }}
+        />
         <ThemeProvider>
           <I18nProvider>
             <Providers>{children}</Providers>

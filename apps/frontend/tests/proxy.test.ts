@@ -25,4 +25,22 @@ describe("frontend route guard", () => {
     const response = proxy(request("/login"));
     expect(response.status).toBe(200);
   });
+
+  test("protected route with a session cookie passes through (no redirect)", () => {
+    const response = proxy(request("/cases", "campbridge_session=anything"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  test("stale-cookie loop is broken by cookie clearing, not proxy heuristics", () => {
+    // The proxy deliberately trusts cookie presence only (it cannot verify
+    // the signed session). The loop guard lives in AuthProvider:
+    // /auth/me -> user:null triggers POST /auth/logout, which always
+    // clears the cookie, so the next /login request has no cookie and
+    // renders the form instead of bouncing to /dashboard.
+    const withCookie = proxy(request("/login", "campbridge_session=stale"));
+    expect(withCookie.status).toBe(307);
+    const afterLogout = proxy(request("/login"));
+    expect(afterLogout.status).toBe(200);
+  });
 });

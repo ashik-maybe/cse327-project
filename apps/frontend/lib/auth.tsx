@@ -19,9 +19,20 @@ const AuthContext = createContext<AuthState | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["auth", "me"],
-    queryFn: authApi.me,
     staleTime: 60_000,
     retry: false,
+    queryFn: async () => {
+      const me = await authApi.me()
+      if (!me.user) {
+        // No valid session. Clear any stale cookie server-side BEFORE
+        // consumers redirect to /login: the edge proxy bounces /login ->
+        // /dashboard on cookie presence alone, so an invalid-but-present
+        // cookie would otherwise loop login <-> dashboard forever.
+        // Logout is idempotent and always clears the cookie.
+        await authApi.logout().catch(() => undefined)
+      }
+      return me
+    },
   })
 
   return (

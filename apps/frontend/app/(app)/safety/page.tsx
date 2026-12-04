@@ -22,10 +22,10 @@ const SAFETY_STATUSES = ["new", "acknowledged", "in_progress", "needs_follow_up"
 
 export default function SafetyPage() {
   const { user } = useAuth()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const isLead = user?.role === "team_lead"
   const queryClient = useQueryClient()
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["safety", "reports"],
     queryFn: () => safetyApi.list({}).then((r) => r.items),
   })
@@ -64,7 +64,7 @@ export default function SafetyPage() {
           title={t("safety.error")}
           description={t("safety.error_desc")}
           action={
-            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
               {t("action.retry")}
             </Button>
           }
@@ -96,27 +96,28 @@ export default function SafetyPage() {
               <CardContent className="p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1">
-                    <p className="text-sm text-muted-foreground capitalize">{report.incidentType}</p>
-                    <p className="text-sm text-muted-foreground capitalize">{t("safety.urgency_label")} {report.urgency}</p>
+                    <p className="text-sm text-muted-foreground">{t(`safety.type_${report.incidentType}`)}</p>
+                    <p className="text-sm text-muted-foreground">{t("safety.urgency_label")} {t(`urgency.${report.urgency}`)}</p>
                   </div>
                   <Button size="xs" variant="outline" render={<Link href={`/safety/${report.id}`} />}>{t("common.open")}</Button>
                 </div>
-                <p className="text-xs text-muted-foreground">{formatDateTime(report.createdAt)}</p>
+                <p className="text-xs text-muted-foreground">{formatDateTime(report.createdAt, locale)}</p>
                 {isLead ? (
                   <div className="space-y-2 pt-1">
                     <Select
                       value={report.status}
-                      onValueChange={(value) =>
+                      onValueChange={(value) => {
+                        if (!value) return
                         updateStatus.mutate({ id: report.id, status: value as SafetyRecord["status"] })
-                      }
+                      }}
                     >
                       <SelectTrigger aria-label={t("safety.report_status_aria")} className="w-full" disabled={updateStatus.isPending || quickAction.isPending}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         {SAFETY_STATUSES.map((status) => (
-                          <SelectItem key={status} value={status} className="capitalize">
-                            {status.replaceAll("_", " ")}
+                          <SelectItem key={status} value={status}>
+                            {t(`status.${status}`)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -127,7 +128,7 @@ export default function SafetyPage() {
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-muted-foreground capitalize">{t("safety.status_label")} {report.status.replaceAll("_", " ")}</p>
+                  <p className="text-xs text-muted-foreground">{t("safety.status_label")} {t(`status.${report.status}`)}</p>
                 )}
               </CardContent>
             </Card>

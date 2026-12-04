@@ -74,7 +74,7 @@ Mark each as PASS / FAIL / BLOCKED with evidence (screenshot/log/command output)
 ## Launch checklist (go/no-go)
 
 ### Must be GO before field launch
-- [ ] Apply migrations 0004-0007 on target DB.
+- [ ] Apply migrations 0000-0009 on target DB (fresh-DB apply verified locally; `drizzle-kit generate` is a no-op against the reconciled schema/snapshot).
 - [ ] Run DB-backed integration tests / smoke against real Postgres.
 - [ ] Run full compose stack and confirm `/api/health` = ok.
 - [ ] Complete manual proof matrix above (voice, map, offline, safety, roles, export).

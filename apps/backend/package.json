@@ -6,7 +6,7 @@
     "test": "bun test",
     "test:integration": "bun test tests",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
-    "db:migrate": "drizzle-kit migrate --config drizzle.config.ts",
+    "db:migrate": "bun src/db/migrate.ts",
     "db:seed": "bun run src/db/seed.ts",
     "dev": "bun run --watch src/index.ts"
   },

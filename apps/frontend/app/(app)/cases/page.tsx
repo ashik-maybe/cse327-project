@@ -20,19 +20,19 @@ import { CategoryLabel, StatusBadge, UrgencyBadge } from "@/components/case-badg
 import { useAuth } from "@/lib/auth"
 import { casesApi, type CaseRecord } from "@/lib/api"
 import { usePendingCount } from "@/lib/offline"
-import { useI18n } from "@/lib/i18n"
+import { intlLocale, useI18n } from "@/lib/i18n"
 
 const PAGE_SIZE = 10
 
-function formatDate(value?: string) {
+function formatDate(value: string | undefined, locale: string) {
   if (!value) return ""
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(
+  return new Intl.DateTimeFormat(intlLocale(locale), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(
     new Date(value)
   )
 }
 
 function CaseRow({ item, now }: { item: CaseRecord; now: number }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const overdue = item.nextContactAt ? new Date(item.nextContactAt).getTime() < now && item.status !== "resolved" : false
   return (
     <li>
@@ -51,7 +51,7 @@ function CaseRow({ item, now }: { item: CaseRecord; now: number }) {
                   {item.locationName}
                 </span>
               ) : null}
-              {item.createdAt ? <span className="text-xs text-muted-foreground">{formatDate(item.createdAt)}</span> : null}
+              {item.createdAt ? <span className="text-xs text-muted-foreground">{formatDate(item.createdAt, locale)}</span> : null}
               {overdue ? <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{t("cases.overdue_contact")}</span> : null}
             </div>
           </div>
@@ -67,7 +67,7 @@ function CaseRow({ item, now }: { item: CaseRecord; now: number }) {
 
 export default function CasesPage() {
   const { user } = useAuth()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const searchParams = useSearchParams()
   const [now] = useState(() => Date.now())
   const [q, setQ] = useState(() => searchParams.get("q") ?? "")
@@ -248,13 +248,13 @@ export default function CasesPage() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant={assignedTo === "me" ? "default" : "outline"} onClick={() => { setAssignedTo((v) => (v === "me" ? "all" : "me")); resetPage() }}>
+        <Button size="sm" className="min-h-11" aria-pressed={assignedTo === "me"} variant={assignedTo === "me" ? "default" : "outline"} onClick={() => { setAssignedTo((v) => (v === "me" ? "all" : "me")); resetPage() }}>
           {t("cases.assigned_to_me")}
         </Button>
-        <Button size="sm" variant={overdue ? "default" : "outline"} onClick={() => { setOverdue((v) => !v); resetPage() }}>
+        <Button size="sm" className="min-h-11" aria-pressed={overdue} variant={overdue ? "default" : "outline"} onClick={() => { setOverdue((v) => !v); resetPage() }}>
           {t("cases.overdue_contact")}
         </Button>
-        <Button size="sm" variant={stale ? "default" : "outline"} onClick={() => { setStale((v) => !v); resetPage() }}>
+        <Button size="sm" className="min-h-11" aria-pressed={stale} variant={stale ? "default" : "outline"} onClick={() => { setStale((v) => !v); resetPage() }}>
           {t("cases.stale_72h")}
         </Button>
       </div>
@@ -304,12 +304,17 @@ export default function CasesPage() {
       {total > 0 ? (
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            {t("cases.total").replace("{count}", String(total)).replace("{plural}", total === 1 ? "" : "s").replace("{page}", String(page)).replace("{pages}", String(totalPages))}
+            {t("cases.total")
+              .replace("{count}", new Intl.NumberFormat(intlLocale(locale)).format(total))
+              .replace("{plural}", total === 1 ? "" : "s")
+              .replace("{page}", new Intl.NumberFormat(intlLocale(locale)).format(page))
+              .replace("{pages}", new Intl.NumberFormat(intlLocale(locale)).format(totalPages))}
           </p>
           <div className="flex gap-1">
             <Button
               variant="outline"
               size="sm"
+              className="min-h-11"
               disabled={page <= 1}
               onClick={() => setPage((value) => Math.max(1, value - 1))}
             >
@@ -319,6 +324,7 @@ export default function CasesPage() {
             <Button
               variant="outline"
               size="sm"
+              className="min-h-11"
               disabled={page >= totalPages}
               onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
             >

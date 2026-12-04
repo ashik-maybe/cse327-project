@@ -23,10 +23,13 @@ import { CategoryLabel, StatusBadge, UrgencyBadge } from "@/components/case-badg
 import { useAuth } from "@/lib/auth"
 import { ApiError, aiApi, casesApi, usersApi, type CaseAttachment, type CaseEvent } from "@/lib/api"
 import { enqueueCaseUpdate, enqueueMarkContacted, type CaseUpdatePatch } from "@/lib/offline"
+import { intlLocale, useI18n } from "@/lib/i18n"
 
-function formatDateTime(value?: string | null) {
+type Translate = ReturnType<typeof useI18n>["t"]
+
+function formatDateTime(value: string | null | undefined, locale: string) {
   if (!value) return "—"
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
+  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
 }
 
 function toDateTimeLocalValue(value?: string | null) {
@@ -51,16 +54,16 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-function caseEventLabel(event: CaseEvent): string {
+function caseEventLabel(event: CaseEvent, t: Translate): string {
   const labels: Record<string, string> = {
-    case_created: "Case created",
-    status_changed: "Status changed",
-    case_assigned: "Case assigned",
-    case_unassigned: "Case unassigned",
-    contact_updated: "Contact updated",
-    note_added: "Note added",
-    contact_marked: "Marked contacted",
-    case_updated: "Case updated",
+    case_created: t("cases_detail.event_case_created"),
+    status_changed: t("safety_detail.event_status"),
+    case_assigned: t("cases_detail.event_case_assigned"),
+    case_unassigned: t("safety_detail.event_unassigned"),
+    contact_updated: t("cases_detail.event_contact_updated"),
+    note_added: t("cases_detail.event_note_added"),
+    contact_marked: t("cases_detail.event_contact_marked"),
+    case_updated: t("cases_detail.event_case_updated"),
   }
   return labels[event.type] ?? event.type.replaceAll("_", " ")
 }
@@ -78,6 +81,7 @@ export default function CaseDetailPage() {
   const params = useParams<{ id: string }>()
   const id = params.id
   const { user } = useAuth()
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   const [note, setNote] = useState("")
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
@@ -149,6 +153,9 @@ export default function CaseDetailPage() {
           if (!current || typeof current !== "object") return current
           return { ...current, assignedTo, assigneeName }
         })
+        void queryClient.invalidateQueries({ queryKey: ["cases"] })
+        void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
+        void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
         return
       }
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
@@ -185,6 +192,9 @@ export default function CaseDetailPage() {
           if (!current || typeof current !== "object") return current
           return { ...current, status }
         })
+        void queryClient.invalidateQueries({ queryKey: ["cases"] })
+        void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
+        void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
         return
       }
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
@@ -235,6 +245,9 @@ export default function CaseDetailPage() {
           if (!current || typeof current !== "object") return current
           return { ...current, lastContactedAt: nowIso, nextContactAt: null }
         })
+        void queryClient.invalidateQueries({ queryKey: ["cases"] })
+        void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
+        void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
         return
       }
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
@@ -272,6 +285,9 @@ export default function CaseDetailPage() {
           if (!current || typeof current !== "object") return current
           return { ...current, nextContactAt }
         })
+        void queryClient.invalidateQueries({ queryKey: ["cases"] })
+        void queryClient.invalidateQueries({ queryKey: ["cases", id, "timeline"] })
+        void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
         return
       }
       void queryClient.invalidateQueries({ queryKey: ["cases", id] })
@@ -289,7 +305,7 @@ export default function CaseDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["cases", id, "attachments"] })
     },
     onError: (error) => {
-      setAttachmentError(error instanceof ApiError ? error.message : "Could not upload attachment(s).")
+      setAttachmentError(error instanceof ApiError ? error.message : t("cases_detail.upload_error_generic"))
     },
   })
 
@@ -300,12 +316,12 @@ export default function CaseDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["cases", id, "attachments"] })
     },
     onError: (error) => {
-      setAttachmentError(error instanceof ApiError ? error.message : "Could not delete attachment.")
+      setAttachmentError(error instanceof ApiError ? error.message : t("cases_detail.delete_error_generic"))
     },
   })
 
   if (caseQuery.isLoading) {
-    return <LoadingState label="Loading case…" />
+    return <LoadingState label={t("cases_detail.loading_case")} />
   }
 
   if (caseQuery.isError) {
@@ -314,14 +330,14 @@ export default function CaseDetailPage() {
       <div className="space-y-4">
         <Button variant="ghost" size="sm" render={<Link href="/cases" />}>
           <ArrowLeft data-icon="inline-start" aria-hidden />
-          Back to cases
+          {t("cases_new.back_to_cases")}
         </Button>
         <ErrorState
-          title={forbidden ? "You cannot view this case" : "Could not load this case"}
-          description={forbidden ? "It may belong to another volunteer." : "Check your connection and try again."}
+          title={forbidden ? t("cases_detail.cannot_view") : t("cases_detail.load_error")}
+          description={forbidden ? t("cases_detail.forbidden_desc") : t("cases.error_desc")}
           action={
             <Button variant="outline" size="sm" onClick={() => void caseQuery.refetch()}>
-              Retry
+              {t("action.retry")}
             </Button>
           }
         />
@@ -341,7 +357,7 @@ export default function CaseDetailPage() {
       <div>
         <Button variant="ghost" size="sm" className="-ml-2 mb-2" render={<Link href="/cases" />}>
           <ArrowLeft data-icon="inline-start" aria-hidden />
-          Back to cases
+          {t("cases_new.back_to_cases")}
         </Button>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-2">
@@ -355,7 +371,7 @@ export default function CaseDetailPage() {
           {isLead ? (
             <div className="w-full sm:w-44">
               <label htmlFor="status" className="mb-1 block text-xs font-medium text-muted-foreground">
-                Update status
+                {t("cases_detail.update_status")}
               </label>
               <Select
                 value={item.status}
@@ -368,20 +384,20 @@ export default function CaseDetailPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="new">New</SelectItem>
-                  <SelectItem value="in_progress">In progress</SelectItem>
-                  <SelectItem value="referred">Referred</SelectItem>
-                  <SelectItem value="resolved">Resolved</SelectItem>
+                  <SelectItem value="new">{t("status.new")}</SelectItem>
+                  <SelectItem value="in_progress">{t("status.in_progress")}</SelectItem>
+                  <SelectItem value="referred">{t("status.referred")}</SelectItem>
+                  <SelectItem value="resolved">{t("status.resolved")}</SelectItem>
                 </SelectContent>
               </Select>
               {statusMutation.isError ? (
                 <p className="text-xs text-destructive" role="alert">
-                  {statusMutation.error instanceof Error ? statusMutation.error.message : "Could not update status."}
+                  {statusMutation.error instanceof Error ? statusMutation.error.message : t("cases_detail.status_update_error")}
                 </p>
               ) : null}
               {statusMutation.data?.queued === true ? (
                 <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
-                  Queued — will sync when online
+                  {t("cases_new.queued_default")}
                 </p>
               ) : null}
             </div>
@@ -392,52 +408,52 @@ export default function CaseDetailPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-base">Details</CardTitle>
+            <CardTitle className="text-base">{t("safety_detail.details")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm whitespace-pre-wrap">{item.description || "No description provided."}</p>
+            <p className="text-sm whitespace-pre-wrap">{item.description || t("cases_detail.no_description")}</p>
             <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Location">
+              <Field label={t("cases_new.location_label")}>
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="size-4 text-muted-foreground" aria-hidden />
-                  {item.locationName || "Not specified"}
+                  {item.locationName || t("safety_detail.not_specified")}
                 </span>
               </Field>
-              <Field label="Next contact">{item.nextContact || "Not specified"}</Field>
-              <Field label="Next contact due">
+              <Field label={t("cases_new.next_contact_label")}>{item.nextContact || t("safety_detail.not_specified")}</Field>
+              <Field label={t("cases_new.next_contact_due")}>
                 <span className="inline-flex flex-wrap items-center gap-2">
-                  <span>{item.nextContactAt ? formatDateTime(item.nextContactAt) : "Not set"}</span>
-                  {overdue ? <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">Overdue</span> : null}
+                  <span>{item.nextContactAt ? formatDateTime(item.nextContactAt, locale) : t("cases_detail.not_set")}</span>
+                  {overdue ? <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">{t("cases_detail.overdue")}</span> : null}
                 </span>
               </Field>
-              <Field label="Last contacted">{item.lastContactedAt ? formatDateTime(item.lastContactedAt) : "Not recorded"}</Field>
-              <Field label="Contact channel">{item.contactChannel && item.contactChannel !== "none" ? item.contactChannel : "Not specified"}</Field>
-              <Field label="Contact value">{item.contactConsent && item.contactValue ? item.contactValue : item.contactValue ? "Hidden (no consent)" : "Not specified"}</Field>
-              <Field label="Source">{item.source === "voice" ? "Voice intake" : "Manual entry"}</Field>
-              <Field label="AI assisted">{item.aiAssisted ? `Yes (${item.aiSource ?? "AI"})` : "No"}</Field>
-              <Field label="Created">{formatDateTime(item.createdAt)}</Field>
-              <Field label="Updated">{formatDateTime(item.updatedAt)}</Field>
+              <Field label={t("cases_detail.last_contacted")}>{item.lastContactedAt ? formatDateTime(item.lastContactedAt, locale) : t("cases_detail.not_set")}</Field>
+              <Field label={t("cases_detail.contact_channel")}>{item.contactChannel && item.contactChannel !== "none" ? t(`cases_new.contact_${item.contactChannel}`) : t("safety_detail.not_specified")}</Field>
+              <Field label={t("cases_detail.contact_value")}>{item.contactConsent && item.contactValue ? item.contactValue : item.contactValue ? t("cases_detail.hidden_no_consent") : t("safety_detail.not_specified")}</Field>
+              <Field label={t("cases_detail.source")}>{item.source === "voice" ? t("cases_detail.voice_intake") : t("cases_detail.manual_entry")}</Field>
+              <Field label={t("cases_detail.ai_assisted")}>{item.aiAssisted ? `${t("common.yes")} (${item.aiSource ?? "AI"})` : t("common.no")}</Field>
+              <Field label={t("safety_detail.created")}>{formatDateTime(item.createdAt, locale)}</Field>
+              <Field label={t("safety_detail.updated")}>{formatDateTime(item.updatedAt, locale)}</Field>
             </dl>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">At a glance</CardTitle>
+            <CardTitle className="text-base">{t("cases_detail.at_a_glance")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-center gap-2 text-sm">
               <User className="size-4 text-muted-foreground" aria-hidden />
-              <span>Assigned: {item.assigneeName ?? (item.assignedTo ? item.assignedTo.slice(0, 8) : "Unassigned")}</span>
+              <span>{t("cases_detail.assigned_label")}: {item.assigneeName ?? (item.assignedTo ? item.assignedTo.slice(0, 8) : t("safety_detail.unassigned"))}</span>
             </div>
             <div className="flex items-center gap-2 text-sm">
               <Clock className="size-4 text-muted-foreground" aria-hidden />
-              <span>Opened {formatDateTime(item.createdAt)}</span>
+              <span>{t("cases_detail.opened")} {formatDateTime(item.createdAt, locale)}</span>
             </div>
             {isLead ? (
               <div className="space-y-1 border-t pt-3">
                 <label htmlFor="assignee" className="block text-xs font-medium text-muted-foreground">
-                  Assign volunteer
+                  {t("cases_detail.assign_volunteer")}
                 </label>
                 <Select
                   value={item.assignedTo ?? "unassigned"}
@@ -451,7 +467,7 @@ export default function CaseDetailPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="unassigned">Unassigned</SelectItem>
+                    <SelectItem value="unassigned">{t("safety_detail.unassigned")}</SelectItem>
                     {volunteersQuery.data?.map((volunteer) => (
                       <SelectItem key={volunteer.id} value={volunteer.id}>
                         {volunteer.name}
@@ -461,23 +477,23 @@ export default function CaseDetailPage() {
                 </Select>
                 {volunteersQuery.isError ? (
                   <p className="text-xs text-destructive" role="alert">
-                    Could not load volunteers.
+                    {t("safety_detail.volunteers_error")}
                   </p>
                 ) : null}
                 {assignMutation.isError ? (
                   <p className="text-xs text-destructive" role="alert">
-                    {assignMutation.error instanceof Error ? assignMutation.error.message : "Could not assign case."}
+                    {assignMutation.error instanceof Error ? assignMutation.error.message : t("cases_detail.assign_error")}
                   </p>
                 ) : null}
                 {assignMutation.data?.queued === true ? (
                   <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
-                    Queued — will sync when online
+                    {t("cases_new.queued_default")}
                   </p>
                 ) : null}
               </div>
             ) : null}
             <div className="space-y-2 border-t pt-3">
-              <Label htmlFor="nextContactAt">Next contact due</Label>
+              <Label htmlFor="nextContactAt">{t("cases_new.next_contact_due")}</Label>
               <Input
                 id="nextContactAt"
                 type="datetime-local"
@@ -492,7 +508,7 @@ export default function CaseDetailPage() {
                   disabled={nextContactMutation.isPending || !nextContactDirty}
                   onClick={() => nextContactMutation.mutate(fromDateTimeLocalValue(nextContactValue))}
                 >
-                  {nextContactMutation.isPending ? "Saving…" : "Save due date"}
+                  {nextContactMutation.isPending ? t("cases_new.saving") : t("cases_detail.save_due_date")}
                 </Button>
                 <Button
                   type="button"
@@ -504,22 +520,22 @@ export default function CaseDetailPage() {
                     nextContactMutation.mutate(null)
                   }}
                 >
-                  Clear
+                  {t("cases_detail.clear")}
                 </Button>
               </div>
               {nextContactMutation.isError ? (
                 <p className="text-xs text-destructive" role="alert">
-                  {nextContactMutation.error instanceof Error ? nextContactMutation.error.message : "Could not update next contact due."}
+                  {nextContactMutation.error instanceof Error ? nextContactMutation.error.message : t("cases_detail.next_contact_error")}
                 </p>
               ) : null}
               {nextContactMutation.data?.queued === true ? (
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">Queued — will sync when online</p>
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">{t("cases_new.queued_default")}</p>
               ) : null}
-              {overdue ? <p className="text-xs font-medium text-amber-700 dark:text-amber-300">This contact is overdue.</p> : null}
+              {overdue ? <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{t("cases_detail.overdue_note")}</p> : null}
             </div>
 
             <div className="space-y-2">
-              <Label>Contact follow-up</Label>
+              <Label>{t("cases_detail.contact_follow_up")}</Label>
               <Button
                 type="button"
                 variant="outline"
@@ -527,21 +543,21 @@ export default function CaseDetailPage() {
                 disabled={markContactedMutation.isPending}
                 onClick={() => markContactedMutation.mutate()}
               >
-                {markContactedMutation.isPending ? "Saving…" : "Mark contacted"}
+                {markContactedMutation.isPending ? t("cases_new.saving") : t("cases_detail.mark_contacted")}
               </Button>
               {markContactedMutation.isError ? (
                 <p className="text-xs text-destructive" role="alert">
-                  {markContactedMutation.error instanceof Error ? markContactedMutation.error.message : "Could not mark as contacted."}
+                  {markContactedMutation.error instanceof Error ? markContactedMutation.error.message : t("cases_detail.mark_error")}
                 </p>
               ) : null}
               {markContactedMutation.data?.queued === true ? (
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">Queued — will sync when online</p>
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">{t("cases_new.queued_default")}</p>
               ) : null}
             </div>
 
             {item.latitude != null && item.longitude != null ? (
               <p className="text-xs text-muted-foreground">
-                Coordinates {item.latitude.toFixed(4)}, {item.longitude.toFixed(4)}
+                {t("cases_detail.coordinates_label")} {item.latitude.toFixed(4)}, {item.longitude.toFixed(4)}
               </p>
             ) : null}
           </CardContent>
@@ -552,7 +568,7 @@ export default function CaseDetailPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Paperclip className="size-4 text-muted-foreground" aria-hidden />
-            Attachments
+            {t("cases_detail.attachments_title")}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -562,7 +578,7 @@ export default function CaseDetailPage() {
               type="file"
               multiple
               className="sr-only"
-              aria-label="Upload case attachments"
+              aria-label={t("cases_detail.upload_aria")}
               onChange={(event) => {
                 const files = event.target.files ? Array.from(event.target.files) : []
                 if (files.length === 0) return
@@ -579,25 +595,25 @@ export default function CaseDetailPage() {
               disabled={uploadAttachmentsMutation.isPending}
             >
               <Paperclip data-icon="inline-start" aria-hidden />
-              {uploadAttachmentsMutation.isPending ? "Uploading…" : "Upload files"}
+              {uploadAttachmentsMutation.isPending ? t("cases_detail.uploading") : t("cases_detail.upload_files")}
             </Button>
-            <p className="text-xs text-muted-foreground">Photos/docs only. Max 5 MB per file.</p>
+            <p className="text-xs text-muted-foreground">{t("cases_detail.upload_hint")}</p>
           </div>
 
           {attachmentError ? (
             <Alert variant="destructive"><AlertDescription>{attachmentError}</AlertDescription></Alert>
           ) : null}
 
-          {attachmentsQuery.isLoading ? <LoadingState label="Loading attachments…" /> : null}
+          {attachmentsQuery.isLoading ? <LoadingState label={t("cases_detail.attachments_loading")} /> : null}
           {attachmentsQuery.isError ? (
             <ErrorState
-              title="Could not load attachments"
-              description={attachmentsQuery.error instanceof ApiError ? attachmentsQuery.error.message : "Try again in a moment."}
+              title={t("cases_detail.attachments_error")}
+              description={attachmentsQuery.error instanceof ApiError ? attachmentsQuery.error.message : t("safety_detail.timeline_error_desc")}
             />
           ) : null}
 
           {!attachmentsQuery.isLoading && !attachmentsQuery.isError && (attachmentsQuery.data?.length ?? 0) === 0 ? (
-            <EmptyState title="No attachments" description="Upload a photo or document for this case." />
+            <EmptyState title={t("cases_detail.attachments_empty")} description={t("cases_detail.attachments_empty_desc")} />
           ) : null}
 
           <ul className="space-y-2">
@@ -606,31 +622,33 @@ export default function CaseDetailPage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{attachment.originalName}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatBytes(attachment.sizeBytes)} · {formatDateTime(attachment.createdAt)}
+                    {formatBytes(attachment.sizeBytes)} · {formatDateTime(attachment.createdAt, locale)}
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
                   <Button
                     variant="outline"
                     size="sm"
+                    className="min-h-11"
                     render={<a href={casesApi.attachmentUrl(id, attachment.id)} target="_blank" rel="noreferrer" />}
                   >
                     <DownloadSimple data-icon="inline-start" aria-hidden />
-                    Download
+                    {t("cases_detail.download")}
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={`Delete ${attachment.originalName}`}
+                    className="min-h-11 min-w-11"
+                    aria-label={`${t("cases_detail.delete")} ${attachment.originalName}`}
                     disabled={deleteAttachmentMutation.isPending}
                     onClick={() => {
-                      if (window.confirm(`Delete attachment "${attachment.originalName}"?`)) {
+                      if (window.confirm(`${t("cases_detail.delete_confirm")} "${attachment.originalName}"`)) {
                         deleteAttachmentMutation.mutate(attachment.id)
                       }
                     }}
                   >
                     <Trash data-icon="inline-start" aria-hidden />
-                    Delete
+                    {t("cases_detail.delete")}
                   </Button>
                 </div>
               </li>
@@ -643,15 +661,15 @@ export default function CaseDetailPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <ChatCircleText className="size-4 text-muted-foreground" aria-hidden />
-            Notes
+            {t("cases_detail.notes_title")}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-medium">AI follow-up suggestion</p>
-                <p className="text-xs text-muted-foreground">Generate a draft note. You can edit before adding.</p>
+                <p className="text-sm font-medium">{t("cases_detail.ai_follow_up_title")}</p>
+                <p className="text-xs text-muted-foreground">{t("cases_detail.ai_follow_up_desc")}</p>
               </div>
               <Button
                 type="button"
@@ -661,13 +679,13 @@ export default function CaseDetailPage() {
                 onClick={() => followUpMutation.mutate({ summary: item.summary, category: item.category })}
               >
                 <Sparkle data-icon="inline-start" aria-hidden />
-                {followUpMutation.isPending ? "Suggesting…" : "Suggest follow-up"}
+                {followUpMutation.isPending ? t("cases_detail.suggesting") : t("cases_detail.suggest_follow_up")}
               </Button>
             </div>
 
             {followUpMutation.isError ? (
               <p className="text-xs text-destructive" role="alert">
-                {followUpMutation.error instanceof Error ? followUpMutation.error.message : "Could not generate a suggestion."}
+                {followUpMutation.error instanceof Error ? followUpMutation.error.message : t("cases_detail.suggestion_error")}
               </p>
             ) : null}
 
@@ -675,7 +693,7 @@ export default function CaseDetailPage() {
               <div className="space-y-2 rounded-md border bg-background p-3">
                 <p className="text-sm whitespace-pre-wrap">{followUpMutation.data.suggestion}</p>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground">Provider: {followUpMutation.data.provider}</p>
+                  <p className="text-xs text-muted-foreground">{t("cases_new.provider")}: {followUpMutation.data.provider}</p>
                   <Button
                     type="button"
                     variant="secondary"
@@ -686,7 +704,7 @@ export default function CaseDetailPage() {
                       setNote((current) => (current.trim() ? `${current.trim()}\n\n${suggestion}` : suggestion))
                     }}
                   >
-                    Insert into note
+                    {t("cases_detail.insert_into_note")}
                   </Button>
                 </div>
               </div>
@@ -704,31 +722,31 @@ export default function CaseDetailPage() {
             <Textarea
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Add a follow-up note…"
-              aria-label="New note"
+              placeholder={t("cases_detail.note_placeholder")}
+              aria-label={t("cases_detail.note_aria")}
               rows={3}
             />
             {addNote.isError ? (
               <p className="text-xs text-destructive" role="alert">
-                {addNote.error instanceof Error ? addNote.error.message : "Could not add note. Your draft is still here."}
+                {addNote.error instanceof Error ? addNote.error.message : t("cases_detail.note_error")}
               </p>
             ) : null}
             <div className="flex justify-end">
               <Button type="submit" size="sm" disabled={!note.trim() || addNote.isPending}>
                 <PaperPlaneTilt data-icon="inline-start" aria-hidden />
-                {addNote.isPending ? "Adding…" : "Add note"}
+                {addNote.isPending ? t("cases_detail.adding") : t("cases_detail.add_note")}
               </Button>
             </div>
           </form>
 
-          {notesQuery.isLoading ? <LoadingState label="Loading notes…" /> : null}
+          {notesQuery.isLoading ? <LoadingState label={t("cases_detail.notes_loading")} /> : null}
 
           {notesQuery.isError ? (
-            <ErrorState title="Could not load notes" description="Try again in a moment." />
+            <ErrorState title={t("cases_detail.notes_error")} description={t("safety_detail.timeline_error_desc")} />
           ) : null}
 
           {!notesQuery.isLoading && !notesQuery.isError && (notesQuery.data?.length ?? 0) === 0 ? (
-            <EmptyState title="No notes yet" description="Add the first follow-up note above." />
+            <EmptyState title={t("cases_detail.notes_empty")} description={t("cases_detail.notes_empty_desc")} />
           ) : null}
 
           <ul className="space-y-3">
@@ -736,7 +754,7 @@ export default function CaseDetailPage() {
               <li key={`${entry.createdAt}-${index}`} className="rounded-lg border p-3">
                 <p className="text-sm whitespace-pre-wrap">{entry.note}</p>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {entry.userName ?? "Teammate"} · {formatDateTime(entry.createdAt)}
+                  {entry.userName ?? t("cases_detail.teammate")} · {formatDateTime(entry.createdAt, locale)}
                 </p>
               </li>
             ))}
@@ -746,20 +764,20 @@ export default function CaseDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Timeline</CardTitle>
+          <CardTitle className="text-base">{t("safety_detail.timeline")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {timelineQuery.isLoading ? <LoadingState label="Loading timeline…" /> : null}
-          {timelineQuery.isError ? <ErrorState title="Could not load timeline" description="Try again in a moment." /> : null}
+          {timelineQuery.isLoading ? <LoadingState label={t("safety_detail.timeline_loading")} /> : null}
+          {timelineQuery.isError ? <ErrorState title={t("safety_detail.timeline_error")} description={t("safety_detail.timeline_error_desc")} /> : null}
           {!timelineQuery.isLoading && !timelineQuery.isError && (timelineQuery.data?.length ?? 0) === 0 ? (
-            <EmptyState title="No timeline yet" description="Case activity will appear here." />
+            <EmptyState title={t("safety_detail.timeline_empty")} description={t("cases_detail.timeline_empty_desc")} />
           ) : null}
           <ul className="space-y-2">
             {timelineQuery.data?.map((event) => (
               <li key={event.id} className="rounded-lg border p-3">
-                <p className="text-sm font-medium">{event.message || caseEventLabel(event)}</p>
+                <p className="text-sm font-medium">{event.message || caseEventLabel(event, t)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {caseEventLabel(event)} · {event.actorName ?? "System"} · {formatDateTime(event.createdAt)}
+                  {caseEventLabel(event, t)} · {event.actorName ?? t("safety_detail.system")} · {formatDateTime(event.createdAt, locale)}
                 </p>
               </li>
             ))}

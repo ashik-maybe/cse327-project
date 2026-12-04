@@ -5,6 +5,7 @@ import { useEffect, useRef, type MutableRefObject } from "react"
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet"
 import "leaflet/dist/leaflet.css"
 import type { ServicePointRecord } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 import {
   appleMapsDirectionsUrl,
   categoryColor,
@@ -99,8 +100,10 @@ type ServiceMapProps = {
 
 export default function ServiceMap({ points, selectedPointId, onSelect, userLocation = null, distanceById = {} }: ServiceMapProps) {
   const markerRefs = useRef<Record<string, L.Marker | null>>({})
+  const { t, locale } = useI18n()
 
   return (
+    <div role="region" aria-label={t("map.region_label")} className="h-full w-full">
     <MapContainer
       center={CAMP_CENTER}
       zoom={14}
@@ -119,7 +122,7 @@ export default function ServiceMap({ points, selectedPointId, onSelect, userLoca
           radius={8}
           pathOptions={{ color: "#1d4ed8", fillColor: "#3b82f6", fillOpacity: 0.9, weight: 2 }}
         >
-          <Popup>You are here</Popup>
+          <Popup>{t("map.you_are_here")}</Popup>
         </CircleMarker>
       ) : null}
       {points.map((point) => (
@@ -127,8 +130,8 @@ export default function ServiceMap({ points, selectedPointId, onSelect, userLoca
           key={point.id}
           position={[point.latitude, point.longitude]}
           icon={markerIcon(categoryColor(point.category), selectedPointId === point.id)}
-          title={`${point.name} (${categoryLabel(point.category)})`}
-          alt={`${point.name}, ${categoryLabel(point.category)}`}
+          title={`${point.name} (${categoryLabel(point.category, locale)})`}
+          alt={`${point.name}, ${categoryLabel(point.category, locale)}`}
           keyboard
           ref={(instance) => {
             markerRefs.current[point.id] = instance
@@ -140,10 +143,10 @@ export default function ServiceMap({ points, selectedPointId, onSelect, userLoca
           <Popup>
             <div className="space-y-1">
               <p className="font-semibold">{point.name}</p>
-              <p>{categoryLabel(point.category)}</p>
+              <p>{categoryLabel(point.category, locale)}</p>
               {point.area ? <p>{point.area}</p> : null}
               {point.openingHours ? <p>{point.openingHours}</p> : null}
-              {typeof distanceById[point.id] === "number" ? <p>{formatDistanceKm(distanceById[point.id])} away</p> : null}
+              {typeof distanceById[point.id] === "number" ? <p>{formatDistanceKm(distanceById[point.id])} {t("map.away")}</p> : null}
               <p className="text-xs">{coordinateText(point)}</p>
               <div className="flex flex-wrap gap-x-2 gap-y-1">
                 <a href={directionsUrl(point)} target="_blank" rel="noreferrer">
@@ -161,5 +164,6 @@ export default function ServiceMap({ points, selectedPointId, onSelect, userLoca
         </Marker>
       ))}
     </MapContainer>
+    </div>
   )
 }

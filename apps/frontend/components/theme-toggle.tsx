@@ -16,7 +16,9 @@ export function ThemeToggle() {
   )
 
   if (!mounted) {
-    return <Button variant="ghost" size="icon" aria-hidden className="opacity-0" />
+    // Non-focusable placeholder (disabled) with the same 44px target size
+    // as the real control; never render an aria-hidden focusable element.
+    return <Button variant="ghost" size="icon" disabled aria-hidden className="size-11 opacity-0" />
   }
 
   const isDark = resolvedTheme === "dark"
@@ -25,6 +27,7 @@ export function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
+      className="size-11"
       aria-label={isDark ? t("theme.to_light") : t("theme.to_dark")}
       onClick={() => setTheme(isDark ? "light" : "dark")}
     >

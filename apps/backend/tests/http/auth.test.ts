@@ -25,6 +25,15 @@ describe("authentication lifecycle", () => {
     expect(replayed.data.user).toBeNull();
   });
 
+  test("logout with an invalid session still succeeds and clears the cookie", async () => {
+    // Regression: an expired/invalid cookie must be clearable, otherwise the
+    // frontend proxy (which trusts cookie presence) loops /login <-> /dashboard.
+    const res = await call("POST", "/api/auth/logout", undefined, "campbridge_session=garbage");
+    expect(res.status).toBe(200);
+    expect(res.data.ok).toBe(true);
+    expect(res.cookie ?? "").toContain("Max-Age=0");
+  });
+
   test("invalid and forged sessions are rejected", async () => {
     const invalid = await call("GET", "/api/auth/me", undefined, "campbridge_session=garbage");
     expect(invalid.status).toBe(200);

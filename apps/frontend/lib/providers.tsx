@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query"
 import { AuthProvider, useAuth } from "./auth"
@@ -34,7 +34,6 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <AuthProvider>
-        <LoginReplay />
         <ReplayOnConnect />
         <SessionExpiredRedirect />
         {children}
@@ -43,22 +42,10 @@ export function Providers({ children }: { children: ReactNode }) {
   )
 }
 
-function LoginReplay() {
-  const { user } = useAuth()
-  const userId = user?.id ?? null
-  const prevUserIdRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    const wasLoggedOut = prevUserIdRef.current === null
-    prevUserIdRef.current = userId
-    if (wasLoggedOut && userId !== null) {
-      void replayPendingCases(userId).catch(() => {})
-    }
-  }, [userId])
-
-  return null
-}
-
+// Single replay trigger: fires on mount/login (userId becoming
+// available) and on reconnect. replayPendingCases itself is
+// single-flight (in-flight promise + navigator.locks), and the backend
+// dedupes by clientId, so overlapping triggers converge safely.
 function ReplayOnConnect() {
   const { user } = useAuth()
   const userId = user?.id ?? null

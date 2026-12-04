@@ -25,6 +25,7 @@ import {
 import { ApiError, aiApi, casesApi, healthApi, type CaseIntakeInput, type CaseIntakeResponse } from "@/lib/api"
 import { enqueueCase, newId } from "@/lib/offline"
 import { useAuth } from "@/lib/auth"
+import { useI18n } from "@/lib/i18n"
 import {
   MAX_AUDIO_BASE64_CHARS,
   VoiceCaptureError,
@@ -44,6 +45,15 @@ const SAMPLE_FIXTURES = [
   { id: "sample-2", label: "Mother's fever, no medicine (sample)" },
   { id: "sample-3", label: "Ration not received (sample)" },
 ] as const
+
+const SAMPLE_LABEL_KEYS: Record<(typeof SAMPLE_FIXTURES)[number]["id"], "cases_new.sample_1" | "cases_new.sample_2" | "cases_new.sample_3"> = {
+  "sample-1": "cases_new.sample_1",
+  "sample-2": "cases_new.sample_2",
+  "sample-3": "cases_new.sample_3",
+}
+
+const CATEGORY_KEYS = ["shelter", "protection", "food", "wash", "health", "other"] as const
+const URGENCY_KEYS = ["low", "medium", "high", "critical"] as const
 
 const CASE_CATEGORIES = ["shelter", "protection", "food", "wash", "health", "other"] as const
 const CASE_URGENCIES = ["low", "medium", "high", "critical"] as const
@@ -103,60 +113,63 @@ function formatDuration(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`
 }
 
-function recordingErrorMessage(error: unknown): string {
+type Translate = ReturnType<typeof useI18n>["t"]
+
+function recordingErrorMessage(error: unknown, t: Translate): string {
   if (error instanceof VoiceCaptureError) {
     switch (error.code) {
       case "PERMISSION_DENIED":
-        return "Microphone permission was denied. Allow microphone access in your browser settings, or upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the Bangla note manually."
+        return t("cases_new.err_permission")
       case "UNSUPPORTED":
-        return "This browser/device cannot record audio here. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the Bangla note manually."
+        return t("cases_new.err_unsupported_browser")
       case "TOO_LONG":
-        return `${error.message} You can upload a shorter supported audio file or type the note manually.`
+        return `${error.message} ${t("cases_new.err_too_long_suffix")}`
       case "TOO_LARGE":
-        return "Recording is too large to analyze. Record a shorter clip, upload a smaller supported audio file (WAV/MP3/WebM/OGG/M4A), or type the note manually."
+        return t("cases_new.err_too_large_record")
       case "NO_AUDIO":
-        return "No audio was captured. Try recording again, upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the note manually."
+        return t("cases_new.err_no_audio")
       case "ALREADY_RECORDING":
-        return "A recording is already in progress. Stop the current recording first."
+        return t("cases_new.err_already_recording")
       case "NOT_RECORDING":
-        return "No active recording to stop."
+        return t("cases_new.err_not_recording")
       case "RECORDING_FAILED":
-        return `${error.message || "Recording failed."} Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the note manually.`
+        return `${error.message || t("cases_new.err_recording_failed")} ${t("cases_new.err_recording_failed_suffix")}`
     }
   }
-  return "Recording failed. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the note manually."
+  return `${t("cases_new.err_recording_failed")} ${t("cases_new.err_recording_failed_suffix")}`
 }
 
-function audioAnalyzeErrorMessage(error: unknown): string {
+function audioAnalyzeErrorMessage(error: unknown, t: Translate): string {
   if (error instanceof ApiError) {
     if (error.code === "TIMEOUT" || error.status === 408) {
-      return "Audio analysis timed out. Try a shorter supported clip, upload a smaller audio file, or type the Bangla note manually."
+      return t("cases_new.err_analyze_timeout")
     }
     if (error.code === "NETWORK_ERROR" || error.status === 0) {
-      return "Network error while analyzing audio. Check your connection and try again, or type the Bangla note manually."
+      return t("cases_new.err_analyze_network")
     }
     if (error.code === "RATE_LIMITED" || error.status === 429) {
-      return "Too many AI requests right now. Wait a moment and try again, or type the Bangla note manually."
+      return t("cases_new.err_analyze_rate")
     }
     if (error.code === "AI_UNAVAILABLE" || error.message === "AUDIO_REQUIRES_AI") {
-      return "AI audio analysis is unavailable because the AI endpoint is not configured. Type a Bangla text note or use a sample instead; you can still complete the form manually."
+      return t("cases_new.err_analyze_unavailable")
     }
     if (
       error.code === "AUDIO_FORMAT_UNSUPPORTED" ||
       error.message === "AUDIO_FORMAT_UNSUPPORTED" ||
       (error.code === "VALIDATION_ERROR" && /wav|mp3|audio/i.test(error.message))
     ) {
-      return "This audio format is not supported for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) or type the Bangla note manually."
+      return t("cases_new.err_analyze_format")
     }
-    return `${error.message || "Audio analysis failed."} You can still fill the form manually.`
+    return `${error.message || t("cases_new.err_recording_failed")} ${t("cases_new.err_analyze_failed_suffix")}`
   }
-  return "Audio analysis failed. You can still fill the form manually or type a Bangla note for text analysis."
+  return t("cases_new.err_analyze_failed_generic")
 }
 
 export default function NewCasePage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { user } = useAuth()
+  const { t } = useI18n()
   const [clientId] = useState(() => newId())
   const [coordinatesOpen, setCoordinatesOpen] = useState(false)
   const [queued, setQueued] = useState(false)
@@ -236,6 +249,13 @@ export default function NewCasePage() {
     setPendingAttachments((current) => current.filter((_, i) => i !== index))
   }
 
+  // Latest-translate ref for one-shot effects (avoids re-running them on
+  // every render when the i18n context value identity changes).
+  const translateRef = useRef(t)
+  useEffect(() => {
+    translateRef.current = t
+  }, [t])
+
   useEffect(() => {
     void healthApi.get()
       .then((h) => setAiConfigured(h.ai === "configured"))
@@ -250,17 +270,15 @@ export default function NewCasePage() {
         const insecure = typeof window !== "undefined" && window.isSecureContext === false
         setRecordingUnavailableReason(
           insecure
-            ? "Microphone recording requires a secure connection (HTTPS). Allow mic access on a secure page, upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the Bangla note manually."
+            ? translateRef.current("cases_new.err_mic_secure")
             : typeof navigator !== "undefined" && !navigator.mediaDevices
-              ? "Microphone access is not available in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the Bangla note manually."
-              : "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the Bangla note manually.",
+              ? translateRef.current("cases_new.err_mic_unavailable")
+              : translateRef.current("cases_new.err_mic_unsupported"),
         )
         return
       }
       if (!pickBackendCompatibleRecordingMimeType()) {
-        setRecordingUnavailableReason(
-          "This browser cannot record a supported audio format for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) or type the Bangla note manually.",
-        )
+        setRecordingUnavailableReason(translateRef.current("cases_new.err_analyze_format"))
         return
       }
       setRecordingUnavailableReason(null)
@@ -291,15 +309,16 @@ export default function NewCasePage() {
     },
     onMutate: () => {
       clearAppliedAi()
+      // A new attempt invalidates any previous draft: never leave a stale
+      // AI preview applicable after a failed re-analyze.
+      setAiResult(null)
       setVoiceError(null)
     },
     onSuccess: (data, variables) => {
       if (variables.audioBase64 && data.provider === "fallback") {
         setVoiceStatus("error")
         setAiResult(null)
-        setVoiceError(
-          "AI audio analysis is unavailable or unreliable right now (fallback response). Your audio is still attached locally. Type a Bangla note or fill the form manually, or try a clearer supported audio clip.",
-        )
+        setVoiceError(t("cases_new.audio_fallback_unavailable"))
         return
       }
       setAiResult(data)
@@ -312,7 +331,7 @@ export default function NewCasePage() {
     onError: (error, variables) => {
       if (variables.audioBase64) {
         setVoiceStatus("error")
-        setVoiceError(audioAnalyzeErrorMessage(error))
+        setVoiceError(audioAnalyzeErrorMessage(error, t))
       }
     },
     onSettled: () => {
@@ -347,7 +366,7 @@ export default function NewCasePage() {
     analyze.error instanceof ApiError
       ? analyze.error.message
       : analyze.error
-        ? "AI intake failed. You can still fill the form manually."
+        ? t("cases_new.err_intake_failed")
         : null
 
 
@@ -361,16 +380,15 @@ export default function NewCasePage() {
     if (!canRecordAudio()) {
       const reason =
         typeof window !== "undefined" && window.isSecureContext === false
-          ? "Microphone recording requires a secure connection (HTTPS). Allow mic access on a secure page, upload a supported audio file (WAV/MP3/WebM/OGG/M4A), or type the Bangla note manually."
-          : "Audio recording is not supported in this browser. Upload a supported audio file (WAV/MP3/WebM/OGG/M4A) or type the Bangla note manually."
+          ? t("cases_new.err_mic_secure")
+          : t("cases_new.err_mic_unsupported")
       setRecordingUnavailableReason(reason)
       setVoiceStatus("error")
       setVoiceError(reason)
       return
     }
     if (!pickBackendCompatibleRecordingMimeType()) {
-      const reason =
-        "This browser cannot record a supported audio format for analysis. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A) or type the Bangla note manually."
+      const reason = t("cases_new.err_analyze_format")
       setRecordingUnavailableReason(reason)
       setVoiceStatus("error")
       setVoiceError(reason)
@@ -384,7 +402,7 @@ export default function NewCasePage() {
         if (!outcome.ok) {
           clearVoiceAudio()
           setVoiceStatus("error")
-          setVoiceError(recordingErrorMessage(outcome.error))
+          setVoiceError(recordingErrorMessage(outcome.error, t))
           return
         }
 
@@ -394,7 +412,7 @@ export default function NewCasePage() {
           clearVoiceAudio()
           setVoiceStatus("error")
           setVoiceError(
-            `This browser recorded ${normalizedMime || "an unsupported format"}, but audio analysis does not support that format. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A).`,
+            t("cases_new.err_format_browser").replace("{format}", normalizedMime || t("cases_new.err_format_unknown")),
           )
           return
         }
@@ -402,7 +420,7 @@ export default function NewCasePage() {
         if (!isAudioBase64WithinLimit(result.base64, MAX_AUDIO_BASE64_CHARS)) {
           clearVoiceAudio()
           setVoiceStatus("error")
-          setVoiceError("Recording is too large to analyze. Record a shorter clip or upload a smaller WAV/MP3 file.")
+          setVoiceError(t("cases_new.err_recording_too_large_short"))
           return
         }
 
@@ -435,7 +453,7 @@ export default function NewCasePage() {
       }
       // Start failed before recording began; keep any previous ready audio intact.
       setVoiceStatus(voiceAudio ? "ready" : "error")
-      setVoiceError(recordingErrorMessage(error))
+      setVoiceError(recordingErrorMessage(error, t))
     }
   }
 
@@ -478,7 +496,7 @@ export default function NewCasePage() {
     if (!mimeType || (!ACCEPTED_UPLOAD_MIME_TYPES.has(normalizedFileMime) && !hasAcceptedExtension)) {
       clearVoiceAudio()
       setVoiceStatus("error")
-      setVoiceError("Unsupported audio format. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A).")
+      setVoiceError(t("cases_new.err_upload_unsupported"))
       if (fileInputRef.current) fileInputRef.current.value = ""
       return
     }
@@ -486,7 +504,7 @@ export default function NewCasePage() {
     if (!isBackendAcceptedAudioMimeType(mimeType)) {
       clearVoiceAudio()
       setVoiceStatus("error")
-      setVoiceError("Unsupported audio format. Upload a supported audio file (WAV, MP3, WebM, OGG, or M4A).")
+      setVoiceError(t("cases_new.err_upload_unsupported"))
       if (fileInputRef.current) fileInputRef.current.value = ""
       return
     }
@@ -496,7 +514,7 @@ export default function NewCasePage() {
       if (!isAudioBase64WithinLimit(base64, MAX_AUDIO_BASE64_CHARS)) {
         clearVoiceAudio()
         setVoiceStatus("error")
-        setVoiceError("Audio file is too large to analyze. Use a shorter supported audio file.")
+        setVoiceError(t("cases_new.err_upload_too_large"))
         if (fileInputRef.current) fileInputRef.current.value = ""
         return
       }
@@ -518,7 +536,7 @@ export default function NewCasePage() {
     } catch {
       clearVoiceAudio()
       setVoiceStatus("error")
-      setVoiceError("Could not read the selected audio file. Try another supported audio file.")
+      setVoiceError(t("cases_new.err_upload_read_failed"))
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = ""
     }
@@ -528,7 +546,7 @@ export default function NewCasePage() {
     if (!voiceAudio) return
     if (!isAudioBase64WithinLimit(voiceAudio.base64, MAX_AUDIO_BASE64_CHARS)) {
       setVoiceStatus("error")
-      setVoiceError("Audio is too large to analyze (max ~512KB payload). Record a shorter clip or upload a smaller file.")
+      setVoiceError(t("cases_new.err_audio_too_large_analyze"))
       return
     }
     setVoiceError(null)
@@ -545,7 +563,7 @@ export default function NewCasePage() {
 
   const handleUseLocation = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeoError("Geolocation is not available in this browser.")
+      setGeoError(t("cases_new.err_mic_unavailable"))
       return
     }
     setGeoError(null)
@@ -555,19 +573,19 @@ export default function NewCasePage() {
         form.setValue("latitude", Number(pos.coords.latitude.toFixed(6)), { shouldValidate: true })
         form.setValue("longitude", Number(pos.coords.longitude.toFixed(6)), { shouldValidate: true })
         if (!form.getValues("locationName")?.trim()) {
-          form.setValue("locationName", "Current device location", { shouldValidate: true })
+          form.setValue("locationName", t("cases_new.geo_default_name"), { shouldValidate: true })
         }
         setGeoLoading(false)
       },
       (err) => {
-        setGeoError(err.code === err.PERMISSION_DENIED ? "Location permission was denied." : "Could not get current location.")
+        setGeoError(err.code === err.PERMISSION_DENIED ? t("cases_new.err_geo_denied") : t("cases_new.err_geo_failed"))
         setGeoLoading(false)
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     )
   }
 
-  const voiceAnalyzeError = analyze.error && analyze.variables?.audioBase64 ? audioAnalyzeErrorMessage(analyze.error) : null
+  const voiceAnalyzeError = analyze.error && analyze.variables?.audioBase64 ? audioAnalyzeErrorMessage(analyze.error, t) : null
 
   const create = useMutation({
     mutationFn: async (values: CaseValues) => {
@@ -602,8 +620,8 @@ export default function NewCasePage() {
         setAttachmentUploadError(null)
         setQueuedMessage(
           pendingAttachments.length > 0
-            ? "Case queued offline. Attach files after it syncs from the case page."
-            : "Queued — will sync when online",
+            ? t("cases_new.queued_offline_attachments")
+            : t("cases_new.queued_offline"),
         )
         window.setTimeout(() => router.replace("/cases"), 2200)
         return
@@ -618,17 +636,25 @@ export default function NewCasePage() {
 
       setAttachmentUploading(true)
       setAttachmentUploadError(null)
+      // Upload one file at a time and drop each success from the pending
+      // list immediately, so a retry after a partial failure re-uploads
+      // only the files that never landed (no duplicates).
+      let remaining = [...pendingAttachments]
       try {
-        await casesApi.uploadAttachments(caseId, pendingAttachments)
-        setPendingAttachments([])
+        for (const file of [...pendingAttachments]) {
+          await casesApi.uploadAttachments(caseId, [file])
+          remaining = remaining.filter((f) => f !== file)
+          setPendingAttachments([...remaining])
+        }
         router.replace(`/cases/${caseId}`)
       } catch (error) {
+        setPendingAttachments([...remaining])
         const message =
           error instanceof ApiError
             ? error.message
-            : "Some attachments could not be uploaded."
+            : t("cases_new.upload_failed_generic")
         setAttachmentUploadError(
-          `Case was created, but attachment upload failed: ${message} Open the created case to retry uploading the files.`,
+          `${t("cases_new.upload_failed_prefix")} ${message} ${t("cases_new.upload_failed_suffix")}`,
         )
       } finally {
         setAttachmentUploading(false)
@@ -637,7 +663,7 @@ export default function NewCasePage() {
   })
 
   const errorMessage =
-    create.error instanceof ApiError ? create.error.message : create.error ? "Could not save the case." : null
+    create.error instanceof ApiError ? create.error.message : create.error ? t("cases_new.save_case_error") : null
 
   const handleSubmit = async (values: CaseValues) => {
     if (!duplicateConfirmed) {
@@ -665,11 +691,11 @@ export default function NewCasePage() {
       <div>
         <Button variant="ghost" size="sm" className="-ml-2 mb-2" render={<Link href="/cases" />}>
           <ArrowLeft data-icon="inline-start" aria-hidden />
-          Back to cases
+          {t("cases_new.back_to_cases")}
         </Button>
-        <h1 className="text-2xl font-semibold tracking-tight">Log a new case</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("cases_new.title")}</h1>
         <p className="text-sm text-muted-foreground">
-          Record the request while it is fresh. AI intake can draft the form from a Bangla note — review it before saving.
+          {t("cases_new.subtitle")}
         </p>
       </div>
 
@@ -677,31 +703,31 @@ export default function NewCasePage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Sparkle className="size-4 text-primary" aria-hidden />
-            AI intake
+            {t("cases_new.ai_intake")}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2 rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground">
-            <p><span className="font-medium text-foreground">Audio is for AI analysis only.</span> It is not stored as a case attachment.</p>
+            <p><span className="font-medium text-foreground">{t("cases_new.audio_only_lead")}</span> {t("cases_new.audio_only_rest")}</p>
             <p>
-              Supported audio formats: WAV, MP3, WebM, OGG, M4A/MP4. Recording support depends on your browser/device.
+              {t("cases_new.supported_formats")}
               {recordingSupported === false && recordingUnavailableReason ? ` ${recordingUnavailableReason}` : ""}
             </p>
             {aiConfigured === false ? (
-              <p className="text-amber-700 dark:text-amber-300">AI endpoint is not configured. Audio analysis may be unavailable; you can still type a Bangla note or fill the form manually.</p>
+              <p className="text-amber-700 dark:text-amber-300">{t("cases_new.ai_not_configured_note")}</p>
             ) : null}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="banglaText">Bangla note</Label>
+            <Label htmlFor="banglaText">{t("cases_new.bangla_note_label")}</Label>
             <Textarea
               id="banglaText"
               rows={3}
-              placeholder="এখানে বাংলায় লিখুন…"
+              placeholder={t("cases_new.bangla_note_placeholder")}
               value={banglaText}
               onChange={(event) => setBanglaText(event.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Paste or type what the community member said. AI drafts the form — you review and edit before saving.
+              {t("cases_new.bangla_note_help")}
             </p>
           </div>
 
@@ -718,7 +744,7 @@ export default function NewCasePage() {
                   analyze.mutate({ sampleId: sample.id })
                 }}
               >
-                {sample.label}
+                {t(SAMPLE_LABEL_KEYS[sample.id])}
               </Button>
             ))}
           </div>
@@ -733,18 +759,18 @@ export default function NewCasePage() {
                 analyze.mutate({ banglaText: banglaText.trim() })
               }}
             >
-              {analyze.isPending && lastIntakeMode !== "voice" ? "Analyzing…" : "Analyze"}
+              {analyze.isPending && lastIntakeMode !== "voice" ? t("cases_new.analyzing") : t("cases_new.analyze")}
             </Button>
             {aiSource ? (
-              <span className="text-xs text-muted-foreground">Applied — saved as AI-assisted ({aiSource})</span>
+              <span className="text-xs text-muted-foreground">{t("cases_new.applied_ai")} ({aiSource})</span>
             ) : null}
           </div>
 
           <div className="border-t pt-4 space-y-3">
             <div className="space-y-1">
-              <p className="text-sm font-medium">Voice note</p>
+              <p className="text-sm font-medium">{t("cases_new.voice_note")}</p>
               <p className="text-xs text-muted-foreground">
-                Record or upload a voice note for AI intake. Supported formats: WAV, MP3. Audio is used for analysis only and is not saved.
+                {t("cases_new.voice_note_desc")}
               </p>
             </div>
 
@@ -752,7 +778,7 @@ export default function NewCasePage() {
               {voiceStatus === "recording" ? (
                 <Button type="button" variant="destructive" size="sm" onClick={() => void handleStopRecording()}>
                   <Stop data-icon="inline-start" aria-hidden />
-                  Stop recording
+                  {t("cases_new.stop_recording")}
                 </Button>
               ) : (
                 <Button
@@ -768,7 +794,7 @@ export default function NewCasePage() {
                   }
                 >
                   <Microphone data-icon="inline-start" aria-hidden />
-                  {voiceAudio ? "Record again" : "Record"}
+                  {voiceAudio ? t("cases_new.record_again") : t("cases_new.record")}
                 </Button>
               )}
 
@@ -777,7 +803,7 @@ export default function NewCasePage() {
                 type="file"
                 accept=".wav,.mp3,.webm,.ogg,.m4a,.mp4,audio/wav,audio/mpeg,audio/mp3,audio/webm,audio/ogg,audio/mp4,audio/m4a,audio/x-m4a,video/mp4"
                 className="sr-only"
-                aria-label="Upload audio file"
+                aria-label={t("cases_new.upload_audio_aria")}
                 onChange={(event) => void handleUploadAudio(event.target.files?.[0] ?? null)}
                 disabled={analyze.isPending || voiceStatus === "recording" || voiceStatus === "analyzing"}
               />
@@ -788,7 +814,7 @@ export default function NewCasePage() {
                 disabled={analyze.isPending || voiceStatus === "recording" || voiceStatus === "analyzing"}
                 onClick={() => fileInputRef.current?.click()}
               >
-                Upload audio
+                {t("cases_new.upload_audio")}
               </Button>
 
               {voiceAudio ? (
@@ -800,19 +826,19 @@ export default function NewCasePage() {
                   disabled={voiceStatus === "analyzing"}
                 >
                   <Trash data-icon="inline-start" aria-hidden />
-                  Remove
+                  {t("cases_new.remove")}
                 </Button>
               ) : null}
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Status:{" "}
+              {t("cases_new.status_label")}{" "}
               <span className="font-medium text-foreground">
-                {voiceStatus === "idle" && "Idle"}
-                {voiceStatus === "recording" && "Recording…"}
-                {voiceStatus === "ready" && "Ready to analyze"}
-                {voiceStatus === "analyzing" && "Analyzing audio…"}
-                {voiceStatus === "error" && "Error"}
+                {voiceStatus === "idle" && t("cases_new.status_idle")}
+                {voiceStatus === "recording" && t("cases_new.status_recording")}
+                {voiceStatus === "ready" && t("cases_new.status_ready")}
+                {voiceStatus === "analyzing" && t("cases_new.status_analyzing")}
+                {voiceStatus === "error" && t("cases_new.status_error")}
               </span>
             </p>
 
@@ -825,13 +851,13 @@ export default function NewCasePage() {
             {voiceAudio ? (
               <div className="rounded-md border bg-muted/30 p-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  <span>{voiceAudio.name ?? "Voice recording"}</span>
+                  <span>{voiceAudio.name ?? t("cases_new.voice_recording_default")}</span>
                   <span>{voiceAudio.mimeType}</span>
                   <span>{formatBytes(voiceAudio.sizeBytes)}</span>
                   {typeof voiceAudio.durationMs === "number" ? <span>{formatDuration(voiceAudio.durationMs)}</span> : null}
                 </div>
                 <audio controls preload="metadata" src={voiceAudio.url} className="w-full">
-                  Your browser does not support audio playback.
+                  {t("cases_new.audio_unsupported_browser")}
                 </audio>
               </div>
             ) : null}
@@ -843,15 +869,15 @@ export default function NewCasePage() {
                 onClick={handleAnalyzeAudio}
                 disabled={!voiceAudio || analyze.isPending || voiceStatus === "recording"}
               >
-                {analyze.isPending && lastIntakeMode === "voice" ? "Analyzing audio…" : "Analyze audio"}
+                {analyze.isPending && lastIntakeMode === "voice" ? t("cases_new.status_analyzing") : t("cases_new.analyze_audio")}
               </Button>
               {analyze.isPending && lastIntakeMode === "voice" ? (
                 <Button type="button" size="sm" variant="outline" onClick={handleCancelAnalyze}>
-                  Cancel
+                  {t("action.cancel")}
                 </Button>
               ) : null}
               <span className="text-xs text-muted-foreground">
-                Limit: short clip (~512KB max). Use text if audio is long.
+                {t("cases_new.audio_limit_note")}
               </span>
             </div>
 
@@ -870,7 +896,7 @@ export default function NewCasePage() {
           {voiceError && /unavailable|fallback|could not be analyzed|reliable/i.test(voiceError) ? (
             <Alert>
               <AlertDescription>
-                You can continue without AI audio analysis: type a Bangla note above, use a sample, or fill the case form manually below. The local audio snippet stays here until you remove it or leave this page.
+                {t("cases_new.continue_without_ai")}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -885,39 +911,39 @@ export default function NewCasePage() {
           {aiResult ? (
             <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium">AI draft preview (review before saving)</p>
-                <span className="text-xs text-muted-foreground">Provider: {aiResult.provider}</span>
+                <p className="font-medium">{t("cases_new.ai_draft_preview")}</p>
+                <span className="text-xs text-muted-foreground">{t("cases_new.provider")}: {aiResult.provider}</span>
               </div>
               {aiResult.provider === "fallback" ? (
-                <p className="text-xs text-amber-700 dark:text-amber-300">Fallback result: AI service was unavailable, so this draft may be less accurate. Edit the form before saving.</p>
+                <p className="text-xs text-amber-700 dark:text-amber-300">{t("cases_new.fallback_note")}</p>
               ) : null}
               <dl className="grid gap-2 text-xs sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <dt className="font-medium text-muted-foreground">Transcript / original text</dt>
+                  <dt className="font-medium text-muted-foreground">{t("cases_new.transcript_label")}</dt>
                   <dd className="mt-1 whitespace-pre-wrap rounded bg-background/70 p-2 text-foreground">{aiResult.originalText || "—"}</dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="font-medium text-muted-foreground">English summary (draft)</dt>
+                  <dt className="font-medium text-muted-foreground">{t("cases_new.english_summary_label")}</dt>
                   <dd className="mt-1 whitespace-pre-wrap rounded bg-background/70 p-2 text-foreground">{aiResult.englishSummary}</dd>
                 </div>
                 <div>
-                  <dt className="font-medium text-muted-foreground">Suggested category</dt>
-                  <dd className="mt-1 text-foreground">{aiResult.category}</dd>
+                  <dt className="font-medium text-muted-foreground">{t("cases_new.suggested_category")}</dt>
+                  <dd className="mt-1 text-foreground">{t(`category.${(CATEGORY_KEYS as readonly string[]).includes(aiResult.category) ? (aiResult.category as (typeof CATEGORY_KEYS)[number]) : "other"}`)}</dd>
                 </div>
                 <div>
-                  <dt className="font-medium text-muted-foreground">Suggested urgency</dt>
-                  <dd className="mt-1 text-foreground">{aiResult.urgency}</dd>
+                  <dt className="font-medium text-muted-foreground">{t("cases_new.suggested_urgency")}</dt>
+                  <dd className="mt-1 text-foreground">{t(`urgency.${(URGENCY_KEYS as readonly string[]).includes(aiResult.urgency) ? (aiResult.urgency as (typeof URGENCY_KEYS)[number]) : "medium"}`)}</dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="font-medium text-muted-foreground">Suggested next contact</dt>
+                  <dt className="font-medium text-muted-foreground">{t("cases_new.suggested_next_contact")}</dt>
                   <dd className="mt-1 text-foreground">{aiResult.nextContact || "—"}</dd>
                 </div>
               </dl>
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="button" size="sm" variant="secondary" onClick={applyAiResult}>
-                  Apply draft to form
+                  {t("cases_new.apply_draft")}
                 </Button>
-                <p className="text-xs text-muted-foreground">You can still edit every field before saving.</p>
+                <p className="text-xs text-muted-foreground">{t("cases_new.edit_before_saving")}</p>
               </div>
             </div>
           ) : null}
@@ -926,7 +952,7 @@ export default function NewCasePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Request details</CardTitle>
+          <CardTitle className="text-base">{t("cases_new.request_details")}</CardTitle>
         </CardHeader>
         <CardContent>
           <form
@@ -935,63 +961,64 @@ export default function NewCasePage() {
             noValidate
           >
             <div className="space-y-1.5">
-              <Label htmlFor="summary">Summary</Label>
+              <Label htmlFor="summary">{t("cases_new.summary_label")}</Label>
               <Input
                 id="summary"
-                placeholder="Family needs urgent shelter repair"
+                placeholder={t("cases_new.summary_placeholder")}
                 aria-invalid={Boolean(form.formState.errors.summary)}
+                aria-describedby={form.formState.errors.summary ? "summary-error" : undefined}
                 {...form.register("summary")}
               />
               {form.formState.errors.summary ? (
-                <p className="text-xs text-destructive">{form.formState.errors.summary.message}</p>
+                <p id="summary-error" className="text-xs text-destructive">{form.formState.errors.summary.message}</p>
               ) : null}
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="description">Description</Label>
+              <Label htmlFor="description">{t("cases_new.description_label")}</Label>
               <Textarea
                 id="description"
                 rows={4}
-                placeholder="What did the community member report?"
+                placeholder={t("cases_new.description_placeholder")}
                 {...form.register("description")}
               />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="category">Category</Label>
+                <Label htmlFor="category">{t("cases_new.category_label")}</Label>
                 <Select
                   value={category}
-                  onValueChange={(value) => form.setValue("category", value as CaseValues["category"], { shouldValidate: true })}
+                  onValueChange={(value) => { if (value) form.setValue("category", value as CaseValues["category"], { shouldValidate: true }) }}
                 >
                   <SelectTrigger id="category" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="shelter">Shelter</SelectItem>
-                    <SelectItem value="protection">Protection</SelectItem>
-                    <SelectItem value="food">Food</SelectItem>
-                    <SelectItem value="wash">WASH</SelectItem>
-                    <SelectItem value="health">Health</SelectItem>
-                    <SelectItem value="other">Other</SelectItem>
+                    <SelectItem value="shelter">{t("category.shelter")}</SelectItem>
+                    <SelectItem value="protection">{t("category.protection")}</SelectItem>
+                    <SelectItem value="food">{t("category.food")}</SelectItem>
+                    <SelectItem value="wash">{t("category.wash")}</SelectItem>
+                    <SelectItem value="health">{t("category.health")}</SelectItem>
+                    <SelectItem value="other">{t("category.other")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="urgency">Urgency</Label>
+                <Label htmlFor="urgency">{t("cases_new.urgency_label")}</Label>
                 <Select
                   value={urgency}
-                  onValueChange={(value) => form.setValue("urgency", value as CaseValues["urgency"], { shouldValidate: true })}
+                  onValueChange={(value) => { if (value) form.setValue("urgency", value as CaseValues["urgency"], { shouldValidate: true }) }}
                 >
                   <SelectTrigger id="urgency" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="low">Low</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="high">High</SelectItem>
-                    <SelectItem value="critical">Critical</SelectItem>
+                    <SelectItem value="low">{t("urgency.low")}</SelectItem>
+                    <SelectItem value="medium">{t("urgency.medium")}</SelectItem>
+                    <SelectItem value="high">{t("urgency.high")}</SelectItem>
+                    <SelectItem value="critical">{t("urgency.critical")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -999,16 +1026,16 @@ export default function NewCasePage() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="locationName">Location</Label>
-                <Input id="locationName" placeholder="Block C, near water point" {...form.register("locationName")} />
+                <Label htmlFor="locationName">{t("cases_new.location_label")}</Label>
+                <Input id="locationName" placeholder={t("cases_new.location_placeholder")} {...form.register("locationName")} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="nextContact">Next contact</Label>
-                <Input id="nextContact" placeholder="Shelter Focal Point" {...form.register("nextContact")} />
+                <Label htmlFor="nextContact">{t("cases_new.next_contact_label")}</Label>
+                <Input id="nextContact" placeholder={t("cases_new.next_contact_placeholder")} {...form.register("nextContact")} />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="nextContactAt">Next contact due (optional)</Label>
+                <Label htmlFor="nextContactAt">{t("cases_new.next_contact_due")}</Label>
                 <Input
                   id="nextContactAt"
                   type="datetime-local"
@@ -1024,50 +1051,51 @@ export default function NewCasePage() {
                     }
                   }}
                 />
-                <p className="text-xs text-muted-foreground">Set when a follow-up is due. Leave blank if not needed.</p>
+                <p className="text-xs text-muted-foreground">{t("cases_new.next_contact_due_help")}</p>
               </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="contactChannel">Contact channel (optional)</Label>
+                <Label htmlFor="contactChannel">{t("cases_new.contact_channel_label")}</Label>
                 <Select
                   value={contactChannel}
                   onValueChange={(value) => value && form.setValue("contactChannel", value as CaseValues["contactChannel"], { shouldValidate: true })}
                 >
                   <SelectTrigger id="contactChannel" className="w-full">
-                    <SelectValue placeholder="No contact" />
+                    <SelectValue placeholder={t("cases_new.contact_none")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">No contact</SelectItem>
-                    <SelectItem value="phone">Phone</SelectItem>
-                    <SelectItem value="whatsapp">WhatsApp</SelectItem>
-                    <SelectItem value="other">Other</SelectItem>
+                    <SelectItem value="none">{t("cases_new.contact_none")}</SelectItem>
+                    <SelectItem value="phone">{t("cases_new.contact_phone")}</SelectItem>
+                    <SelectItem value="whatsapp">{t("cases_new.contact_whatsapp")}</SelectItem>
+                    <SelectItem value="other">{t("cases_new.contact_other")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="contactValue">Contact number/value</Label>
-                <Input id="contactValue" placeholder="Phone/WhatsApp (only if consent)" {...form.register("contactValue")} />
+                <Label htmlFor="contactValue">{t("cases_new.contact_value_label")}</Label>
+                <Input id="contactValue" placeholder={t("cases_new.contact_value_placeholder")} {...form.register("contactValue")} />
               </div>
             </div>
-            <label className="flex items-start gap-2 text-sm">
+            <label htmlFor="contactConsent" className="flex items-start gap-2 text-sm">
               <input
+                id="contactConsent"
                 type="checkbox"
                 className="mt-1"
                 checked={Boolean(contactConsent)}
                 onChange={(e) => form.setValue("contactConsent", e.target.checked, { shouldValidate: true })}
               />
               <span>
-                Person gave consent to be contacted. <span className="text-muted-foreground">(Do not store contact details without consent.)</span>
+                {t("cases_new.consent_text")} <span className="text-muted-foreground">{t("cases_new.consent_hint")}</span>
               </span>
             </label>
 
             <div className="space-y-2 rounded-md border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <Label htmlFor="case-attachments">Attachments (optional)</Label>
-                  <p className="text-xs text-muted-foreground">Real files are uploaded after the case is saved. Audio intake above is separate and is not stored as an attachment.</p>
+                  <Label htmlFor="case-attachments">{t("cases_new.attachments_label")}</Label>
+                  <p className="text-xs text-muted-foreground">{t("cases_new.attachments_help")}</p>
                 </div>
                 <input
                   id="case-attachments"
@@ -1086,7 +1114,7 @@ export default function NewCasePage() {
                   disabled={create.isPending || attachmentUploading}
                 >
                   <Paperclip data-icon="inline-start" aria-hidden />
-                  Select files
+                  {t("cases_new.select_files")}
                 </Button>
               </div>
 
@@ -1098,18 +1126,18 @@ export default function NewCasePage() {
                         <p className="truncate font-medium">{file.name}</p>
                         <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
                       </div>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => removePendingAttachment(index)} disabled={create.isPending || attachmentUploading}>
-                        Remove
+                      <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => removePendingAttachment(index)} disabled={create.isPending || attachmentUploading}>
+                        {t("cases_new.remove")}
                       </Button>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-muted-foreground">No files selected.</p>
+                <p className="text-xs text-muted-foreground">{t("cases_new.no_files")}</p>
               )}
 
               {queued && pendingAttachments.length > 0 ? (
-                <p className="text-xs text-amber-700 dark:text-amber-300">Case queued offline. Attach files after it syncs from the case page. The selected file names are kept here only for this page session.</p>
+                <p className="text-xs text-amber-700 dark:text-amber-300">{t("cases_new.queued_attachments_note")}</p>
               ) : null}
 
               {attachmentError ? (
@@ -1121,7 +1149,7 @@ export default function NewCasePage() {
                   <AlertDescription className="space-y-2">
                     <p>{attachmentUploadError}</p>
                     {createdCaseId ? (
-                      <Link className="underline" href={`/cases/${createdCaseId}`}>Open created case</Link>
+                      <Link className="underline" href={`/cases/${createdCaseId}`}>{t("cases_new.open_created_case")}</Link>
                     ) : null}
                   </AlertDescription>
                 </Alert>
@@ -1130,16 +1158,18 @@ export default function NewCasePage() {
 
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label>Exact coordinates (optional)</Label>
+                <Label>{t("cases_new.coordinates_label")}</Label>
                 <div className="flex items-center gap-1">
-                  <Button type="button" variant="outline" size="xs" onClick={() => { setCoordinatesOpen(true); handleUseLocation() }} disabled={geoLoading}>
+                  <Button type="button" variant="outline" size="xs" className="min-h-11" onClick={() => { setCoordinatesOpen(true); handleUseLocation() }} disabled={geoLoading}>
                     <Crosshair data-icon="inline-start" aria-hidden />
-                    {geoLoading ? "Locating…" : "Use GPS"}
+                    {geoLoading ? t("cases_new.locating") : t("cases_new.use_gps")}
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="xs"
+                    className="min-h-11"
+                    aria-expanded={coordinatesOpen}
                     onClick={() =>
                       setCoordinatesOpen((open) => {
                         const next = !open
@@ -1151,7 +1181,7 @@ export default function NewCasePage() {
                       })
                     }
                   >
-                    {coordinatesOpen ? "Hide" : "Add"}
+                    {coordinatesOpen ? t("cases_new.hide") : t("cases_new.add")}
                   </Button>
                 </div>
               </div>
@@ -1161,15 +1191,15 @@ export default function NewCasePage() {
                   <Input
                     type="number"
                     step="any"
-                    placeholder="Latitude"
-                    aria-label="Latitude"
+                    placeholder={t("cases_new.latitude")}
+                    aria-label={t("cases_new.latitude")}
                     {...form.register("latitude", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
                   />
                   <Input
                     type="number"
                     step="any"
-                    placeholder="Longitude"
-                    aria-label="Longitude"
+                    placeholder={t("cases_new.longitude")}
+                    aria-label={t("cases_new.longitude")}
                     {...form.register("longitude", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
                   />
                 </div>
@@ -1179,15 +1209,15 @@ export default function NewCasePage() {
             {duplicateWarning.length > 0 ? (
               <Alert variant="destructive">
                 <AlertDescription className="space-y-2">
-                  <p className="font-medium">Possible duplicate case(s) found. Review before saving:</p>
+                  <p className="font-medium">{t("cases_new.duplicate_title")}</p>
                   <ul className="list-disc pl-4 text-xs">
                     {duplicateWarning.map((d) => (
                       <li key={d.id}>{d.summary} <span className="text-muted-foreground">({d.status})</span></li>
                     ))}
                   </ul>
                   <div className="flex gap-2 pt-1">
-                    <Button type="button" size="sm" variant="outline" onClick={() => { setDuplicateConfirmed(true); setDuplicateWarning([]); void form.handleSubmit((v) => create.mutate(v))() }}>Save anyway</Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setDuplicateWarning([])}>Cancel</Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => { setDuplicateConfirmed(true); setDuplicateWarning([]); void form.handleSubmit((v) => create.mutate(v))() }}>{t("cases_new.save_anyway")}</Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setDuplicateWarning([])}>{t("action.cancel")}</Button>
                   </div>
                 </AlertDescription>
               </Alert>
@@ -1195,7 +1225,7 @@ export default function NewCasePage() {
 
             {queued ? (
               <Alert>
-                <AlertDescription>{queuedMessage ?? "Queued — will sync when online"}</AlertDescription>
+                <AlertDescription>{queuedMessage ?? t("cases_new.queued_default")}</AlertDescription>
               </Alert>
             ) : null}
 
@@ -1207,11 +1237,11 @@ export default function NewCasePage() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <p className="text-xs text-muted-foreground">
-                Draft ID keeps retries idempotent if the connection drops.
+                {t("cases_new.draft_id_note")}
               </p>
-              <Button type="submit" disabled={create.isPending || attachmentUploading}>
+              <Button type="submit" className="min-h-11" disabled={create.isPending || attachmentUploading}>
                 <PaperPlaneTilt data-icon="inline-start" aria-hidden />
-                {create.isPending ? "Saving…" : attachmentUploading ? "Uploading attachments…" : "Save case"}
+                {create.isPending ? t("cases_new.saving") : attachmentUploading ? t("cases_new.uploading_attachments") : t("cases_new.save_case")}
               </Button>
             </div>
           </form>

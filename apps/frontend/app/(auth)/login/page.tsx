@@ -114,10 +114,11 @@ export default function LoginPage() {
               autoComplete="email"
               placeholder="you@campbridge.local"
               aria-invalid={Boolean(form.formState.errors.email)}
+              aria-describedby={form.formState.errors.email ? "email-error" : undefined}
               {...form.register("email")}
             />
             {form.formState.errors.email ? (
-              <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>
+              <p id="email-error" className="text-xs text-destructive">{form.formState.errors.email.message}</p>
             ) : null}
           </div>
 
@@ -128,10 +129,11 @@ export default function LoginPage() {
               type="password"
               autoComplete="current-password"
               aria-invalid={Boolean(form.formState.errors.password)}
+              aria-describedby={form.formState.errors.password ? "password-error" : undefined}
               {...form.register("password")}
             />
             {form.formState.errors.password ? (
-              <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
+              <p id="password-error" className="text-xs text-destructive">{form.formState.errors.password.message}</p>
             ) : null}
           </div>
 

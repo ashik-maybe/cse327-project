@@ -4,16 +4,21 @@ Podman Compose: root [`podman-compose.yml`](../podman-compose.yml).
 
 Services:
 
-- `db` — `postgres:16`, data in the `db_data` volume, `pg_isready` healthcheck.
-- `api` — `apps/backend/Containerfile` (`oven/bun`), waits for `db` to be
-  healthy and runs `bun db:migrate && bun src/index.ts` on start.
-- `web` — `apps/frontend/Containerfile` (builder `oven/bun`, runner
-  `node:20-slim`).
+- `db` — `postgres:16.4-alpine`, data in the `db_data` volume, `pg_isready` healthcheck.
+- `api` — `apps/backend/Containerfile` (`oven/bun`, non-root `bun` user), waits for `db` to be
+  healthy and runs `bun db:migrate && bun src/index.ts` on start. Migrations take a Postgres
+  advisory lock, so concurrent API boots cannot race. Case-attachment uploads persist in the
+  `api_uploads` volume mounted at `/app/apps/backend/data/uploads` (include it in backups).
+- `web` — `apps/frontend/Containerfile` (builder `oven/bun`, runner `node:20.18.1-slim` using
+  Next.js standalone output, non-root `node` user). Waits for the `api` healthcheck.
 
 Ports: web 3000, api 4000, db 5432.
 
 `BACKEND_URL` is a build-time argument for the web image (default
-`http://api:4000`). Next.js bakes the API rewrite destination into
+`http://api:4000`), along with `NEXT_PUBLIC_API_BASE_URL` and
+`NEXT_PUBLIC_DEMO_LOGIN` (both must be set at build time — `NEXT_PUBLIC_*`
+values assigned only at container runtime have no effect on the built
+client bundle). Next.js bakes the API rewrite destination into
 `.next/routes-manifest.json` during `bun run build`, so changing the API host
 requires rebuilding the web image, not just restarting it.
 
@@ -46,8 +51,12 @@ The demo login shortcuts require `NEXT_PUBLIC_DEMO_LOGIN=true` at build time
 
 Fresh demo path: start `db`, run migrations, then run the guarded seed (or use
 `./dev.sh` for local dev). The API container runs migrations on start; seeding
-remains a manual step. CI runs `bun run verify`, the frontend build and
-integration tests; `bun run smoke` checks the API against a throwaway database.
+remains a manual step. CI runs on every push/PR: `bun run verify`, the frontend
+build, DB-backed integration tests, a migration-drift check
+(`drizzle-kit generate` must be a no-op), and a containers job that builds both
+images and boots the full compose stack. Locally, `bun run smoke`
+(`scripts/smoke.sh`) checks the API against a throwaway database and keeps the
+backend log for diagnosis on failure.
 
 Local, non-container development is described in the root
 [`README.md`](../README.md).

@@ -67,7 +67,7 @@ function StatCard({
 
 export default function DashboardPage() {
   const { user } = useAuth()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["dashboard", "summary"],
     queryFn: dashboardApi.summary,
@@ -191,7 +191,7 @@ export default function DashboardPage() {
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="truncate font-medium">{item.summary}</p>
                     <p className="text-xs text-muted-foreground">
-                      {item.assigneeName ?? t("dashboard.unassigned")} · {formatDateTime(item.createdAt)}
+                      {item.assigneeName ?? t("dashboard.unassigned")} · {formatDateTime(item.createdAt, locale)}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">

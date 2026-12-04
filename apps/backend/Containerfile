@@ -15,12 +15,20 @@ COPY apps/backend ./apps/backend
 
 WORKDIR /app/apps/backend
 
-ENV DATABASE_URL=postgres://campbridge:campbridge@db:5432/campbridge \
-    PORT=4000 \
-    SESSION_SECRET=change_this_in_production \
+# Case-attachment uploads live here; in compose this path is a named
+# volume (api_uploads) so files survive container replacement.
+RUN mkdir -p /app/apps/backend/data/uploads/case-attachments && chown -R bun:bun /app/apps/backend/data
+
+# Only non-secret defaults are baked into the image. DATABASE_URL and
+# SESSION_SECRET must be supplied by the environment (compose does);
+# the app also fails closed on weak production secrets.
+ENV PORT=4000 \
     CORS_ORIGIN=http://localhost:3000 \
     AUTH_COOKIE_NAME=campbridge_session
 
 EXPOSE 4000
 
+USER bun
+
+# db:migrate takes a Postgres advisory lock, so concurrent boots are safe.
 CMD ["sh", "-c", "bun db:migrate && exec bun src/index.ts"]

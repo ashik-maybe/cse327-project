@@ -30,8 +30,12 @@ cleanup() {
 
 	wait "$FRONTEND_PID" 2>/dev/null || true
 	wait "$BACKEND_PID" 2>/dev/null || true
-	podman compose -f "$COMPOSE_FILE" down
-	printf 'CampBridge stopped. Database volume preserved.\n'
+	if [[ "${STOP_DB:-0}" == "1" ]]; then
+		podman compose -f "$COMPOSE_FILE" down
+		printf 'CampBridge stopped. Database stopped (volume preserved).\n'
+	else
+		printf 'CampBridge stopped. Database left running (set STOP_DB=1 to stop it; volume preserved either way).\n'
+	fi
 
 	return "$exit_code"
 }
@@ -45,11 +49,24 @@ command -v bun >/dev/null 2>&1 || die "Bun is required."
 cd "$ROOT_DIR"
 
 if [[ -f .env ]]; then
-	set -a
-	# shellcheck disable=SC1091
-	source .env
-	set +a
+	# Parse KEY=VALUE lines instead of sourcing: .env content is data,
+	# never shell code to execute.
+	while IFS='=' read -r key value || [[ -n "${key:-}" ]]; do
+		[[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+		value="${value%$'\r'}"
+		value="${value%\"}"
+		value="${value#\"}"
+		value="${value%\'}"
+		value="${value#\'}"
+		export "$key=$value"
+	done <.env
 fi
+
+for port in 3000 4000; do
+	if (echo >"/dev/tcp/127.0.0.1/${port}") 2>/dev/null; then
+		die "Port ${port} is already in use. Stop the other process or free the port, then retry."
+	fi
+done
 
 export NODE_ENV="${NODE_ENV:-development}"
 export PORT="${PORT:-4000}"
