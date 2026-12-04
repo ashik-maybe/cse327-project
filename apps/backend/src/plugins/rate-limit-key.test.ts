@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { env } from "../env";
 import { clientKey } from "./rate-limit-key";
+import { accountKey } from "./rate-limit";
 
 function req(headers: Record<string, string> = {}) {
   return new Request("http://localhost/test", { headers });
@@ -55,5 +56,18 @@ describe("rate-limit clientKey", () => {
     } finally {
       (env as { trustProxy: boolean }).trustProxy = original;
     }
+  });
+});
+
+describe("rate-limit accountKey", () => {
+  test("keys on normalized email when body email present", () => {
+    expect(accountKey({ email: "  Person@Test.Local " }, null, "ip:1")).toBe("acct:person@test.local");
+  });
+
+  test("prefers email over user id, user id over IP fallback", () => {
+    expect(accountKey({ email: "a@b.local" }, { id: "u1" }, "ip:1")).toBe("acct:a@b.local");
+    expect(accountKey({}, { id: "u1" }, "ip:1")).toBe("user:u1");
+    expect(accountKey(null, null, "ip:1")).toBe("ip:1");
+    expect(accountKey({ email: 42 }, undefined, "ip:1")).toBe("ip:1");
   });
 });

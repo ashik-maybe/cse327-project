@@ -13,6 +13,13 @@ import {
 const caseParamsSchema = z.object({ id: z.string().uuid() });
 const attachmentParamsSchema = z.object({ id: z.string().uuid(), attachmentId: z.string().uuid() });
 
+/** RFC 5987-safe Content-Disposition: ASCII fallback plus UTF-8 filename*. */
+function contentDisposition(filename: string): string {
+  const ascii = filename.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_") || "attachment";
+  const encoded = encodeURIComponent(filename).replace(/['()]/g, "%$&");
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
 function toFileArray(value: unknown): File[] {
   if (!value) return [];
   if (Array.isArray(value)) return value.filter((v): v is File => v instanceof File);
@@ -51,7 +58,10 @@ export const caseAttachmentsRoute = new Elysia({ prefix: "/api/cases/:id/attachm
     const { id, attachmentId } = attachmentParamsSchema.parse(params);
     const { row, file } = await getCaseAttachmentFile(id, attachmentId, current);
     set.headers["content-type"] = row.mimeType || "application/octet-stream";
-    set.headers["content-disposition"] = `inline; filename="${row.originalName.replace(/["\\]/g, "")}"`;
+    // Never render uploads inline in the API origin: a stored file must not
+    // be able to execute script in the app's origin.
+    set.headers["x-content-type-options"] = "nosniff";
+    set.headers["content-disposition"] = contentDisposition(row.originalName);
     return file;
   })
   .delete("/:attachmentId", async ({ params, user }) => {

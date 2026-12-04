@@ -42,6 +42,11 @@ export const env = {
   aiApiKey: (process.env.AI_API_KEY ?? geminiApiKey).trim(),
   aiModel: (process.env.AI_MODEL ?? process.env.GEMINI_MODEL ?? "").trim(),
   aiTimeoutMs: aiTimeoutMs(),
+  // Auto-linking a Google identity to a pre-existing password account by
+  // verified email is an account-takeover risk if the email is compromised;
+  // it is therefore opt-in (default off). See README "OAuth".
+  googleAutoLinkExistingEmail:
+    (process.env.GOOGLE_AUTO_LINK_EXISTING_EMAIL ?? "false").trim().toLowerCase() === "true",
   googleClientId: (process.env.GOOGLE_CLIENT_ID ?? "").trim(),
   googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? "").trim(),
   googleRedirectUri: (process.env.GOOGLE_REDIRECT_URI ?? "http://localhost:4000/api/auth/oauth/google/callback").trim(),

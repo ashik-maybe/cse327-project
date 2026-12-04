@@ -58,5 +58,30 @@ export function createUserRateLimiter(maxAttempts = 30, windowMs = WINDOW_MS) {
   };
 }
 
+/**
+ * Per-account throttle layered on top of the per-IP auth limiter, so
+ * distributed attempts against a single account/email still hit a bound.
+ * Keys on the submitted email (login/register), then the authenticated
+ * user id (reset-password), then falls back to the client IP key.
+ */
+export function accountKey(body: unknown, user: { id?: string } | null | undefined, fallback: string): string {
+  const email = (body as { email?: unknown } | null)?.email;
+  if (typeof email === "string" && email.trim()) return `acct:${email.trim().toLowerCase()}`;
+  if (user?.id) return `user:${user.id}`;
+  return fallback;
+}
+
+export function createAccountRateLimiter(maxAttempts = MAX_ATTEMPTS, windowMs = WINDOW_MS) {
+  return async function accountRateLimitBeforeHandle({ body, user, request, server, set }: any) {
+    const key = accountKey(body, user, clientKey(request, server));
+    const allowed = await consume(key, maxAttempts, windowMs);
+    if (!allowed) {
+      set.status = 429;
+      return { error: { message: "Too many attempts", code: "RATE_LIMITED" } };
+    }
+  };
+}
+
 export const authRateLimit = createRateLimiter();
+export const authAccountRateLimit = createAccountRateLimiter();
 export const aiRateLimit = createUserRateLimiter();

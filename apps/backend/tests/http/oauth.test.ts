@@ -13,6 +13,7 @@ import {
 } from "../../src/routes/oauth";
 
 const ORIGINAL_ENV = {
+  googleAutoLinkExistingEmail: env.googleAutoLinkExistingEmail,
   googleClientId: env.googleClientId,
   googleClientSecret: env.googleClientSecret,
   googleRedirectUri: env.googleRedirectUri,
@@ -28,6 +29,7 @@ const ORIGINAL_ENV = {
 const originalFetch = globalThis.fetch;
 
 function restoreEnv() {
+  env.googleAutoLinkExistingEmail = ORIGINAL_ENV.googleAutoLinkExistingEmail;
   env.googleClientId = ORIGINAL_ENV.googleClientId;
   env.googleClientSecret = ORIGINAL_ENV.googleClientSecret;
   env.googleRedirectUri = ORIGINAL_ENV.googleRedirectUri;
@@ -266,6 +268,17 @@ describe("oauth callback state/cookie handling", () => {
     expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
   });
 
+  test("google callback maps access_denied to cancelled message", async () => {
+    const cookie = makePendingCookie("google", { state: "state-123" });
+    const res = await callRaw(
+      "/api/auth/oauth/google/callback?error=access_denied&state=state-123",
+      cookie,
+    );
+    expect(res.status).toBe(302);
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_cancelled");
+    expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
+  });
+
   test("facebook callback maps access_denied to cancelled message", async () => {
     setConfiguredFacebook();
     const cookie = makePendingCookie("facebook", { state: "state-123" });
@@ -444,7 +457,27 @@ describe("resolveGoogleUser (direct, no network)", () => {
     expect(link.providerEmailVerified).toBe(true);
   });
 
-  test("links verified google account to existing local user by email (no auto-link without verification)", async () => {
+  test("does not auto-link google identity to an existing password account by email by default", async () => {
+    const [existing] = await testDb
+      .insert(users)
+      .values({ name: "Local", email: "nolink@example.com", passwordHash: "hash", role: "volunteer" })
+      .returning();
+
+    await expect(
+      resolveGoogleUser({
+        sub: "google-sub-nolink",
+        email: "nolink@example.com",
+        email_verified: true,
+        name: "Local Google",
+      }),
+    ).rejects.toThrow("OAUTH_LINK_CONFLICT");
+
+    const links = await testDb.select().from(oauthAccounts).where(eq(oauthAccounts.userId, existing.id));
+    expect(links.length).toBe(0);
+  });
+
+  test("links verified google account to existing local user by email when auto-link is enabled (no auto-link without verification)", async () => {
+    env.googleAutoLinkExistingEmail = true;
     const [existing] = await testDb
       .insert(users)
       .values({ name: "Local", email: "local@example.com", passwordHash: "hash", role: "volunteer" })

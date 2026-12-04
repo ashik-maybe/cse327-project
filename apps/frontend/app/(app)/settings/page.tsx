@@ -28,6 +28,7 @@ export default function SettingsPage() {
   const isLead = user?.role === "team_lead"
   const [draftRoles, setDraftRoles] = useState<Record<string, ManagedUser["role"]>>({})
   const [newPassword, setNewPassword] = useState("")
+  const [currentPassword, setCurrentPassword] = useState("")
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null)
   const [notifPermission, setNotifPermission] = useState(() => notificationPermission())
   const [notifMessage, setNotifMessage] = useState<string | null>(null)
@@ -105,9 +106,11 @@ export default function SettingsPage() {
   })
 
   const selfResetMutation = useMutation({
-    mutationFn: (password: string) => authApi.resetPassword(password),
+    mutationFn: (input: { password: string; currentPassword?: string }) =>
+      authApi.resetPassword(input.password, input.currentPassword),
     onSuccess: async () => {
       setNewPassword("")
+      setCurrentPassword("")
       setPasswordMessage(t("settings.password_updated"))
       await refresh()
     },
@@ -164,6 +167,19 @@ export default function SettingsPage() {
           <p className="text-sm text-muted-foreground">
             {user?.mustResetPassword ? t("settings.password_reset_required") : t("settings.password_help")}
           </p>
+          {!user?.mustResetPassword ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="current-password">{t("settings.current_password")}</Label>
+              <Input
+                id="current-password"
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder={t("settings.current_password_placeholder")}
+                autoComplete="current-password"
+              />
+            </div>
+          ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="new-password">{t("settings.new_password")}</Label>
             <Input
@@ -184,7 +200,14 @@ export default function SettingsPage() {
                   setPasswordMessage(t("settings.password_too_short"))
                   return
                 }
-                selfResetMutation.mutate(newPassword)
+                if (!user?.mustResetPassword && !currentPassword) {
+                  setPasswordMessage(t("settings.current_password_required"))
+                  return
+                }
+                selfResetMutation.mutate({
+                  password: newPassword,
+                  currentPassword: user?.mustResetPassword ? undefined : currentPassword,
+                })
               }}
               disabled={selfResetMutation.isPending}
             >

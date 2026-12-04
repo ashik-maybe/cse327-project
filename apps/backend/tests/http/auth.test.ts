@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { call, LEAD, login, resetDb, VOLUNTEER } from "./helpers";
+import { eq, sql } from "drizzle-orm";
+import { call, LEAD, login, resetDb, testDb, VOLUNTEER } from "./helpers";
+import { users } from "../../src/db/schema";
 
 describe("authentication lifecycle", () => {
   beforeEach(resetDb);
@@ -72,5 +74,90 @@ describe("authentication lifecycle", () => {
     expect(second.status).toBe(409);
     expect(second.data.error.code).toBe("EMAIL_ALREADY_EXISTS");
     expect(second.data.error.message).toBe("Email is already registered");
+  });
+
+  test("voluntary password reset requires the current password", async () => {
+    const cookie = await login(VOLUNTEER);
+
+    const missing = await call("POST", "/api/auth/reset-password", { password: "newpass1234" }, cookie);
+    expect(missing.status).toBe(401);
+    expect(missing.data.error.code).toBe("INVALID_CREDENTIALS");
+
+    const wrong = await call(
+      "POST",
+      "/api/auth/reset-password",
+      { password: "newpass1234", currentPassword: "not-the-password" },
+      cookie,
+    );
+    expect(wrong.status).toBe(401);
+    expect(wrong.data.error.code).toBe("INVALID_CREDENTIALS");
+
+    // Password unchanged: original credentials still work, session intact.
+    const me = await call("GET", "/api/auth/me", undefined, cookie);
+    expect(me.data.user?.email).toBe(VOLUNTEER);
+  });
+
+  test("password reset revokes other sessions and keeps the current client signed in", async () => {
+    const first = await call("POST", "/api/auth/login", { email: VOLUNTEER, password: "pass1234" });
+    const cookieA = (first.cookie ?? "").split(";")[0];
+    const second = await call("POST", "/api/auth/login", { email: VOLUNTEER, password: "pass1234" });
+    const cookieB = (second.cookie ?? "").split(";")[0];
+
+    const reset = await call(
+      "POST",
+      "/api/auth/reset-password",
+      { password: "newpass1234", currentPassword: "pass1234" },
+      cookieA,
+    );
+    expect(reset.status).toBe(200);
+    expect(reset.data.ok).toBe(true);
+    const freshCookie = (reset.cookie ?? "").split(";")[0];
+    expect(freshCookie).not.toBe("");
+
+    // The second (pre-reset) session is revoked server-side.
+    const stale = await call("GET", "/api/auth/me", undefined, cookieB);
+    expect(stale.data.user).toBeNull();
+
+    // The resetting client got a fresh cookie for the new session version.
+    const me = await call("GET", "/api/auth/me", undefined, freshCookie);
+    expect(me.data.user?.email).toBe(VOLUNTEER);
+
+    const oldPassword = await call("POST", "/api/auth/login", { email: VOLUNTEER, password: "pass1234" });
+    expect(oldPassword.status).toBe(401);
+    const newPassword = await call("POST", "/api/auth/login", { email: VOLUNTEER, password: "newpass1234" });
+    expect(newPassword.status).toBe(200);
+  });
+
+  test("forced password reset does not require the current password", async () => {
+    await testDb.update(users).set({ mustResetPassword: true }).where(eq(users.email, LEAD));
+    const cookie = await login(LEAD);
+
+    const reset = await call("POST", "/api/auth/reset-password", { password: "forced-new-pass" }, cookie);
+    expect(reset.status).toBe(200);
+    expect(reset.data.ok).toBe(true);
+
+    const freshCookie = (reset.cookie ?? "").split(";")[0];
+    const me = await call("GET", "/api/auth/me", undefined, freshCookie);
+    expect(me.data.user?.mustResetPassword).toBe(false);
+
+    const [row] = await testDb.select({ mustResetPassword: users.mustResetPassword }).from(users).where(eq(sql`lower(${users.email})`, LEAD)).limit(1);
+    expect(row.mustResetPassword).toBe(false);
+  });
+
+  test("password reset endpoint is rate limited", async () => {
+    const cookie = await login(VOLUNTEER);
+    const statuses: number[] = [];
+    for (let i = 0; i < 15; i++) {
+      const res = await call(
+        "POST",
+        "/api/auth/reset-password",
+        { password: "newpass1234", currentPassword: "wrong-password" },
+        cookie,
+      );
+      statuses.push(res.status);
+      if (res.status === 429) break;
+    }
+    expect(statuses[0]).toBe(401);
+    expect(statuses).toContain(429);
   });
 });

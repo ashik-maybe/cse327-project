@@ -142,7 +142,11 @@ export const authApi = {
     post<MeResponse>("/auth/register", input),
   logout: () => post<{ ok: boolean }>("/auth/logout"),
   me: () => get<MeResponse>("/auth/me"),
-  resetPassword: (password: string) => post<{ ok: boolean }>("/auth/reset-password", { password }),
+  resetPassword: (password: string, currentPassword?: string) =>
+    post<{ ok: boolean }>("/auth/reset-password", {
+      password,
+      ...(currentPassword ? { currentPassword } : {}),
+    }),
 }
 
 export type CaseRecord = {

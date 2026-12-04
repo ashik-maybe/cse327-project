@@ -13,6 +13,22 @@ import { AppError } from "../utils/errors";
 
 export const OAUTH_COOKIE = `${env.authCookieName}_oauth`;
 export const OAUTH_PENDING_TTL_SECONDS = 10 * 60;
+// Bound every provider HTTP call so a hung upstream cannot hold callback
+// requests (and their connections) indefinitely.
+const OAUTH_FETCH_TIMEOUT_MS = 10_000;
+
+const fetchWithTimeout: oidc.CustomFetch = (input, init) => {
+  const timeoutSignal = AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS);
+  const anySignal = (AbortSignal as unknown as { any?: (signals: AbortSignal[]) => AbortSignal }).any;
+  const signal = init?.signal ? (anySignal ? anySignal([init.signal, timeoutSignal]) : init.signal) : timeoutSignal;
+  return fetch(input, {
+    method: init?.method,
+    headers: init?.headers,
+    body: init?.body as BodyInit | undefined,
+    signal,
+  });
+};
+
 const GOOGLE_ISSUER = new URL("https://accounts.google.com");
 const GOOGLE_SCOPES = "openid email profile";
 const FACEBOOK_SCOPES = "email,public_profile";
@@ -164,7 +180,11 @@ async function getGoogleConfig() {
     throw new Error("GOOGLE_OAUTH_NOT_CONFIGURED");
   }
   if (!googleConfigPromise) {
-    googleConfigPromise = oidc.discovery(GOOGLE_ISSUER, env.googleClientId, env.googleClientSecret).catch((err) => {
+    // customFetch propagates to the Configuration, bounding discovery and
+    // all later token/userinfo requests with the same timeout.
+    googleConfigPromise = oidc.discovery(GOOGLE_ISSUER, env.googleClientId, env.googleClientSecret, undefined, {
+      [oidc.customFetch]: fetchWithTimeout,
+    }).catch((err) => {
       // Allow retry if discovery failed transiently.
       googleConfigPromise = null;
       throw err;
@@ -177,7 +197,9 @@ function issueSessionRedirect(cookie: CookieJar, set: any, user: OAuthUser, retu
   const session = createSession(user.id, user.sessionVersion);
   appendSetCookie(set, sessionCookieHeader(session, Math.floor(env.sessionTtlMs / 1000)));
   clearPendingOAuthCookie(cookie, set);
-  const __redirectUrl = new URL(returnTo, env.appBaseUrl).toString();
+  // Re-sanitize at callback time (defense in depth; the pending cookie is
+  // signed, but the redirect target must never trust stored input blindly).
+  const __redirectUrl = new URL(safeReturnTo(returnTo), env.appBaseUrl).toString();
   set.status = 302;
   set.headers["location"] = __redirectUrl;
   set.redirect = __redirectUrl;
@@ -284,6 +306,14 @@ export async function resolveGoogleUser(claims: {
           throw new Error("OAUTH_LINK_CONFLICT");
         }
 
+        // Binding a Google identity to a pre-existing local account purely
+        // because the emails match is opt-in (GOOGLE_AUTO_LINK_EXISTING_EMAIL,
+        // default off): control of the Google identity for that email must
+        // not silently take over an existing password account.
+        if (!env.googleAutoLinkExistingEmail) {
+          throw new Error("OAUTH_LINK_CONFLICT");
+        }
+
         await tx.insert(oauthAccounts).values({
           userId: existingUser.id,
           provider,
@@ -345,6 +375,9 @@ export async function resolveGoogleUser(claims: {
         }
         // If same-provider link is missing due a race shape we didn't observe, surface a safe conflict.
         if (!userLink) {
+          if (!env.googleAutoLinkExistingEmail) {
+            throw new Error("OAUTH_LINK_CONFLICT");
+          }
           // Try linking once more outside tx; if it conflicts again, resolveByLink will catch next request.
           try {
             await dbClient.insert(oauthAccounts).values({
@@ -553,6 +586,7 @@ async function exchangeFacebookCode(code: string) {
 
   const response = await fetch(endpoint, {
     method: "POST",
+    signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS),
     headers: {
       accept: "application/json",
       "content-type": "application/x-www-form-urlencoded",
@@ -572,6 +606,7 @@ async function fetchFacebookProfile(accessToken: string) {
   // Use Authorization header to avoid leaking token in query strings via logs.
   const response = await fetch(url.toString(), {
     method: "GET",
+    signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS),
     headers: {
       accept: "application/json",
       authorization: `Bearer ${accessToken}`,
@@ -663,6 +698,13 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       }
 
       try {
+        // Mirror the Facebook callback: an explicit provider error
+        // (user cancel/deny) is a clean "cancelled", not a generic failure.
+        const providerError = new URL(request.url).searchParams.get("error");
+        if (providerError) {
+          throw new Error(providerError === "access_denied" ? "OAUTH_CANCELLED" : "OAUTH_PROVIDER_ERROR");
+        }
+
         const config = await getGoogleConfig();
         const currentUrl = new URL(request.url);
         const callbackUrl = new URL(env.googleRedirectUri);
@@ -687,20 +729,22 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
           given_name: typeof claims.given_name === "string" ? claims.given_name : undefined,
         });
 
+        // The account link/create already committed; an audit outage must
+        // not turn a successful login into a failure.
         await writeAuditLog({
           actorUserId: result.user.id,
           action: "auth.oauth_login_success",
           targetType: "user",
           targetId: result.user.id,
           details: { provider: "google", created: result.created, linked: result.linked },
-        });
+        }).catch((auditError) => console.error("OAuth success audit log failed", auditError));
 
         issueSessionRedirect(cookieJar, set, result.user, pending.returnTo);
       } catch (error) {
         const errorCode = oauthFailureCode("google", error);
         // Do not leak raw provider/internal errors.
         const code = oauthErrorCode(error);
-        if (!code || !["ACCOUNT_DISABLED", "OAUTH_EMAIL_NOT_VERIFIED", "OAUTH_LINK_CONFLICT", "GOOGLE_OAUTH_NOT_CONFIGURED"].includes(code)) {
+        if (!code || !["ACCOUNT_DISABLED", "OAUTH_EMAIL_NOT_VERIFIED", "OAUTH_LINK_CONFLICT", "GOOGLE_OAUTH_NOT_CONFIGURED", "OAUTH_CANCELLED"].includes(code)) {
           console.error("Google OAuth callback failed", error);
         }
         await writeAuditLog({
@@ -825,7 +869,7 @@ export const oauthRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
           targetType: "user",
           targetId: result.user.id,
           details: { provider: "facebook", created: result.created, linked: result.linked },
-        });
+        }).catch((auditError) => console.error("OAuth success audit log failed", auditError));
 
         issueSessionRedirect(cookieJar, set, result.user, pending.returnTo);
       } catch (error) {

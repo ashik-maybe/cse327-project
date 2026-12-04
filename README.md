@@ -121,8 +121,12 @@ Facebook setup (practical): in Meta for Developers, create an app and add
 above as a valid OAuth redirect URI. Copy the App ID/secret into `.env` (keep
 the app in the appropriate mode for the testers you use).
 
-Behavior notes: Google is the primary/rock-solid provider and auto-links an
-existing account only when Google reports `email_verified=true`. Facebook login
+Behavior notes: Google is the primary/rock-solid provider. Binding a Google
+identity to a pre-existing password account by verified email is **off by
+default** (`GOOGLE_AUTO_LINK_EXISTING_EMAIL=true` opts in): control of a
+Google identity for a matching email must not silently take over an existing
+password account. When off, that case is rejected with a link-conflict error
+(the user signs in with their password instead). Facebook login
 is implemented end-to-end, but it is rejected with a clear error when Facebook
 does not return a usable email, or when the Facebook email already belongs to an
 existing local account (no unsafe auto-link). Start URLs accept an optional

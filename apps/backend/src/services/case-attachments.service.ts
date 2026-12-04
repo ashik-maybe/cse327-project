@@ -1,7 +1,7 @@
 import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { dbClient } from "../db/client";
 import { caseAttachments } from "../db/schema";
 import { AppError } from "../utils/errors";
@@ -12,34 +12,24 @@ type User = { id: string; role: string };
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_CASE = 20;
 
-const ALLOWED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "application/pdf",
-  "text/plain",
-  "text/csv",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-]);
-
-const ALLOWED_EXTENSIONS = new Set([
-  ".jpg",
-  ".jpeg",
-  ".png",
-  ".webp",
-  ".gif",
-  ".pdf",
-  ".txt",
-  ".csv",
-  ".doc",
-  ".docx",
-  ".xls",
-  ".xlsx",
-]);
+// Server-side authoritative extension -> MIME map. The MIME type stored for
+// an attachment is always derived from this map, never trusted from the
+// client upload, so a file cannot be smuggled in under a mismatched
+// (e.g. text/html) content type and later served inline.
+const EXTENSION_MIME_TYPES: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
+  ".csv": "text/csv",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
 
 const UPLOAD_ROOT = path.resolve(import.meta.dir, "../../data/uploads/case-attachments");
 
@@ -56,11 +46,23 @@ function normalizeMimeType(mimeType: string): string {
   return mimeType.split(";", 1)[0]?.trim().toLowerCase() || "application/octet-stream";
 }
 
-export function isAllowedAttachment(fileName: string, mimeType: string): boolean {
-  const ext = extFromName(fileName);
+/**
+ * Returns the server-derived MIME type for an upload, or null when the
+ * upload must be rejected. The extension must be allowlisted and, when the
+ * client declares a concrete MIME type, it must match the extension's MIME
+ * type. `application/octet-stream` (some browsers/clients send this for
+ * every file) is accepted and replaced with the derived type.
+ */
+export function deriveAttachmentMimeType(fileName: string, mimeType: string): string | null {
+  const expected = EXTENSION_MIME_TYPES[extFromName(fileName)];
+  if (!expected) return null;
   const mime = normalizeMimeType(mimeType);
-  if (ALLOWED_EXTENSIONS.has(ext)) return true;
-  return ALLOWED_MIME_TYPES.has(mime);
+  if (mime === "application/octet-stream" || mime === expected) return expected;
+  return null;
+}
+
+export function isAllowedAttachment(fileName: string, mimeType: string): boolean {
+  return deriveAttachmentMimeType(fileName, mimeType) !== null;
 }
 
 function toPublicAttachment(row: typeof caseAttachments.$inferSelect) {
@@ -106,42 +108,65 @@ export async function createCaseAttachments(caseId: string, user: User, files: U
     throw new AppError("ATTACHMENT_TOO_MANY");
   }
 
-  const caseDir = path.join(UPLOAD_ROOT, caseId);
-  await mkdir(caseDir, { recursive: true });
-
-  const created: ReturnType<typeof toPublicAttachment>[] = [];
-  for (const file of files) {
-    const mimeType = normalizeMimeType(file.type || "application/octet-stream");
+  // Validate every file up front so a bad file later in the batch cannot
+  // leave earlier files from the same request persisted.
+  const planned = files.map((file) => {
     const originalName = safeName(file.name || "attachment");
-    if (!isAllowedAttachment(originalName, mimeType)) {
+    const mimeType = deriveAttachmentMimeType(originalName, file.type || "application/octet-stream");
+    if (!mimeType) {
       throw new AppError("ATTACHMENT_INVALID_TYPE");
     }
     if (!Number.isFinite(file.size) || file.size < 0 || file.size > MAX_ATTACHMENT_BYTES) {
       throw new AppError("ATTACHMENT_TOO_LARGE");
     }
+    return { file, originalName, mimeType };
+  });
 
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
-      throw new AppError("ATTACHMENT_TOO_LARGE");
+  const caseDir = path.join(UPLOAD_ROOT, caseId);
+  await mkdir(caseDir, { recursive: true });
+
+  const created: ReturnType<typeof toPublicAttachment>[] = [];
+  const writtenPaths: string[] = [];
+  const insertedIds: string[] = [];
+  try {
+    for (const { file, originalName, mimeType } of planned) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
+        throw new AppError("ATTACHMENT_TOO_LARGE");
+      }
+
+      const storedName = `${randomUUID()}-${originalName}`;
+      const absolutePath = path.join(caseDir, storedName);
+      const relativePath = path.join(caseId, storedName);
+      await Bun.write(absolutePath, bytes);
+      writtenPaths.push(absolutePath);
+
+      const [row] = await dbClient
+        .insert(caseAttachments)
+        .values({
+          caseId,
+          uploadedBy: user.id,
+          originalName,
+          mimeType,
+          sizeBytes: bytes.byteLength,
+          storagePath: relativePath,
+        })
+        .returning();
+      if (row) {
+        insertedIds.push(row.id);
+        created.push(toPublicAttachment(row));
+      }
     }
-
-    const storedName = `${randomUUID()}-${originalName}`;
-    const absolutePath = path.join(caseDir, storedName);
-    const relativePath = path.join(caseId, storedName);
-    await Bun.write(absolutePath, bytes);
-
-    const [row] = await dbClient
-      .insert(caseAttachments)
-      .values({
-        caseId,
-        uploadedBy: user.id,
-        originalName,
-        mimeType,
-        sizeBytes: bytes.byteLength,
-        storagePath: relativePath,
-      })
-      .returning();
-    if (row) created.push(toPublicAttachment(row));
+  } catch (error) {
+    // Roll back this request's inserts and files so a failed batch leaves
+    // no partial attachment set behind.
+    if (insertedIds.length) {
+      await dbClient.delete(caseAttachments).where(inArray(caseAttachments.id, insertedIds)).catch(() => undefined);
+    }
+    for (const writtenPath of writtenPaths) {
+      await unlink(writtenPath).catch(() => undefined);
+    }
+    throw error;
   }
 
   return created;

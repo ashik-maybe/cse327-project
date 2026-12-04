@@ -1,7 +1,7 @@
 import { dbClient } from "../db/client";
 import { users } from "../db/schema";
 import { and, asc, count, eq, ne, sql } from "drizzle-orm";
-import { hash } from "../utils/password";
+import { compare, hash } from "../utils/password";
 import { AppError } from "../utils/errors";
 
 export function listVolunteers() {
@@ -123,16 +123,38 @@ export async function revokeAllUserSessions() {
   return { count: rows.length };
 }
 
-export async function clearOwnMustResetPassword(userId: string, password: string) {
+/**
+ * Self-service password change/reset.
+ *
+ * - Voluntary change (account has a password and no forced reset pending)
+ *   requires the current password.
+ * - Forced reset (`mustResetPassword`) and first-password setup for
+ *   OAuth-created accounts (no password hash yet) do not.
+ * - Always bumps `sessionVersion`, revoking every other existing session;
+ *   the caller must reissue a fresh session cookie for the current client.
+ */
+export async function resetOwnPassword(
+  userId: string,
+  input: { password: string; currentPassword?: string },
+) {
+  const [row] = await dbClient.select({ passwordHash: users.passwordHash, mustResetPassword: users.mustResetPassword }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!row) return null;
+
+  const requireCurrent = Boolean(row.passwordHash) && !row.mustResetPassword;
+  if (requireCurrent && (!input.currentPassword || !(await compare(input.currentPassword, row.passwordHash as string)))) {
+    throw new AppError("INVALID_CREDENTIALS");
+  }
+
   const [updated] = await dbClient
     .update(users)
     .set({
-      passwordHash: await hash(password),
+      passwordHash: await hash(input.password),
       mustResetPassword: false,
       passwordResetAt: new Date(),
+      sessionVersion: sql`${users.sessionVersion} + 1`,
       updatedAt: new Date(),
     })
     .where(eq(users.id, userId))
-    .returning({ id: users.id, mustResetPassword: users.mustResetPassword });
+    .returning({ id: users.id, mustResetPassword: users.mustResetPassword, sessionVersion: users.sessionVersion });
   return updated ?? null;
 }

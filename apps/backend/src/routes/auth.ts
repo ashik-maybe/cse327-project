@@ -2,12 +2,12 @@ import { Elysia, t } from "elysia";
 import { authContext } from "../middleware/auth";
 import { loginSchema, registerSchema } from "@campbridge/shared";
 import { register, login, revokeSessions } from "../services/auth.service";
-import { cookieValue } from "../utils/session";
+import { cookieValue, createSession } from "../utils/session";
 import { getAuthenticatedUser } from "../middleware/auth";
 import { requireUser } from "../middleware/role";
 import { env } from "../env";
-import { authRateLimit } from "../plugins/rate-limit";
-import { clearOwnMustResetPassword } from "../services/user.service";
+import { authAccountRateLimit, authRateLimit } from "../plugins/rate-limit";
+import { resetOwnPassword } from "../services/user.service";
 import { writeAuditLog } from "../services/audit.service";
 import { z } from "zod";
 
@@ -16,7 +16,12 @@ function sessionCookie(value: string, maxAgeSeconds: number) {
   return `${env.authCookieName}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
 }
 
-const resetPasswordSchema = z.object({ password: z.string().min(8).max(200) });
+const resetPasswordSchema = z.object({
+  password: z.string().min(8).max(200),
+  // Required for voluntary changes; ignored for forced resets and
+  // first-password setup on OAuth-created accounts (enforced in service).
+  currentPassword: z.string().min(1).max(200).optional(),
+});
 
 export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
   .post(
@@ -44,7 +49,7 @@ export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       return { user: result.user };
     },
     {
-      beforeHandle: authRateLimit,
+      beforeHandle: [authRateLimit, authAccountRateLimit],
       body: t.Object({ email: t.String(), password: t.String() }),
     }
   )
@@ -56,13 +61,16 @@ export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
   })
   .post(
     "/reset-password",
-    async ({ body, user }) => {
+    async ({ body, user, set }) => {
       const current = requireUser(user);
-      const { password } = resetPasswordSchema.parse(body);
-      const updated = await clearOwnMustResetPassword(current.id, password);
+      const input = resetPasswordSchema.parse(body);
+      const updated = await resetOwnPassword(current.id, input);
       if (!updated) {
         return { ok: false };
       }
+      // The service bumped sessionVersion (revoking all other sessions);
+      // issue a fresh cookie so this client stays signed in.
+      set.headers["Set-Cookie"] = sessionCookie(createSession(current.id, updated.sessionVersion), Math.floor(env.sessionTtlMs / 1000));
       await writeAuditLog({
         actorUserId: current.id,
         action: "user.password_reset_completed",
@@ -72,7 +80,13 @@ export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       });
       return { ok: true };
     },
-    { body: t.Object({ password: t.String({ minLength: 8, maxLength: 200 }) }) },
+    {
+      beforeHandle: [authRateLimit, authAccountRateLimit],
+      body: t.Object({
+        password: t.String({ minLength: 8, maxLength: 200 }),
+        currentPassword: t.Optional(t.String({ minLength: 1, maxLength: 200 })),
+      }),
+    },
   )
   .get("/me", async ({ cookie }) => {
     const current = await getAuthenticatedUser(cookieValue(cookie?.[env.authCookieName]));
