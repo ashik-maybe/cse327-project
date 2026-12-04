@@ -1,4 +1,5 @@
-import { anonymizeCleanupWithRemote, hasRemoteConfig } from "./openai.provider";
+import { anonymizeCleanupWithRemote, classifyRemoteError, hasRemoteConfig } from "./openai.provider";
+import { env } from "../../env";
 
 export type AnonymizeResult = {
   anonymizedText: string;
@@ -59,7 +60,18 @@ export function redactWithRegex(text: string): { text: string; count: number } {
 
 export async function anonymizeText(text: string, useRemote = false): Promise<AnonymizeResult> {
   const { text: regexText, count } = redactWithRegex(text);
-  if (useRemote && hasRemoteConfig()) {
+  if (useRemote && env.aiProvider === "remote") {
+    // Explicit remote mode must never silently degrade to regex-only.
+    if (!hasRemoteConfig()) throw new Error("AI_NOT_CONFIGURED");
+    try {
+      const cleaned = await anonymizeCleanupWithRemote(regexText);
+      if (cleaned) return { anonymizedText: cleaned, redactionCount: count, provider: "regex+remote" };
+    } catch (error) {
+      throw classifyRemoteError(error);
+    }
+  } else if (useRemote && hasRemoteConfig()) {
+    // Auto mode keeps the best-effort behaviour: fall back to regex on any
+    // remote failure.
     try {
       const cleaned = await anonymizeCleanupWithRemote(regexText);
       if (cleaned) return { anonymizedText: cleaned, redactionCount: count, provider: "regex+remote" };

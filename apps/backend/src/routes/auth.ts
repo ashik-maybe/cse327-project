@@ -6,7 +6,7 @@ import { cookieValue, createSession } from "../utils/session";
 import { getAuthenticatedUser } from "../middleware/auth";
 import { requireUser } from "../middleware/role";
 import { env } from "../env";
-import { authAccountRateLimit, authRateLimit } from "../plugins/rate-limit";
+import { authAccountRateLimit, authRateLimit, resetPasswordRateLimit } from "../plugins/rate-limit";
 import { resetOwnPassword } from "../services/user.service";
 import { writeAuditLog } from "../services/audit.service";
 import { z } from "zod";
@@ -16,8 +16,13 @@ function sessionCookie(value: string, maxAgeSeconds: number) {
   return `${env.authCookieName}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
 }
 
+const passwordByteLength = (password: string) => new TextEncoder().encode(password).byteLength;
+
 const resetPasswordSchema = z.object({
-  password: z.string().min(8).max(200),
+  // bcrypt truncates at 72 bytes; cap by UTF-8 bytes, not characters.
+  password: z.string().min(8).max(200).refine((v) => passwordByteLength(v) <= 72, {
+    message: "Password must be at most 72 UTF-8 bytes.",
+  }),
   // Required for voluntary changes; ignored for forced resets and
   // first-password setup on OAuth-created accounts (enforced in service).
   currentPassword: z.string().min(1).max(200).optional(),
@@ -84,7 +89,7 @@ export const authRoute = new Elysia({ prefix: "/api/auth" }).use(authContext)
       return { ok: true };
     },
     {
-      beforeHandle: [authRateLimit, authAccountRateLimit],
+      beforeHandle: [resetPasswordRateLimit, authAccountRateLimit],
       body: t.Object({
         password: t.String({ minLength: 8, maxLength: 200 }),
         currentPassword: t.Optional(t.String({ minLength: 1, maxLength: 200 })),

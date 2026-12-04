@@ -16,7 +16,13 @@ import { z } from "zod";
 const roleSchema = z.object({ role: z.enum(["volunteer", "team_lead"]) });
 const idSchema = z.object({ id: z.string().uuid() });
 const disableSchema = z.object({ disabled: z.boolean() });
-const tempPasswordSchema = z.object({ password: z.string().min(8).max(200) });
+// bcrypt truncates at 72 bytes; cap by UTF-8 bytes, not characters.
+const tempPasswordSchema = z.object({
+  password: z.string().min(8).max(200).refine(
+    (v) => new TextEncoder().encode(v).byteLength <= 72,
+    { message: "Password must be at most 72 UTF-8 bytes." },
+  ),
+});
 
 export const usersRoute = new Elysia({ prefix: "/api/users" }).use(authContext)
   .get("/volunteers", ({ user }) => {

@@ -54,6 +54,36 @@ describe("safety report original-text visibility", () => {
     expect(detail.data.error.code).toBe("FORBIDDEN");
   });
 
+  test("an assignee can view a report but never its stored original", async () => {
+    const report = await insertReport(await userId(VOLUNTEER), true);
+    const leadCookie = await login(LEAD);
+    const assigned = await call("PATCH", `/api/safety/${report.id}`, {
+      assignedTo: await userId(OTHER),
+    }, leadCookie);
+    expect(assigned.status).toBe(200);
+
+    const assigneeCookie = await login(OTHER);
+    const detail = await call("GET", `/api/safety/${report.id}`, undefined, assigneeCookie);
+    expect(detail.status).toBe(200);
+    expect(detail.data.id).toBe(report.id);
+    expect(detail.data).not.toHaveProperty("originalDescription");
+    expect(detail.data).not.toHaveProperty("storeOriginal");
+
+    const list = await call("GET", "/api/safety", undefined, assigneeCookie);
+    expect(list.status).toBe(200);
+    expect(list.data.items.map((item: { id: string }) => item.id)).toContain(report.id);
+    for (const item of list.data.items) {
+      expect(item).not.toHaveProperty("originalDescription");
+      expect(item).not.toHaveProperty("storeOriginal");
+    }
+
+    // Unrelated volunteers (neither creator nor assignee) are still blocked.
+    const unrelatedReport = await insertReport(await userId(OTHER), true);
+    const forbidden = await call("GET", `/api/safety/${unrelatedReport.id}`, undefined, await login(VOLUNTEER));
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.data.error.code).toBe("FORBIDDEN");
+  });
+
   test("lead status updates also hide originals and 404 on missing ids", async () => {
     const report = await insertReport(await userId(VOLUNTEER), true);
     const cookie = await login(LEAD);

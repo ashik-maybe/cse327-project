@@ -169,4 +169,29 @@ describe("authentication lifecycle", () => {
     expect(statuses[0]).toBe(401);
     expect(statuses).toContain(429);
   });
+
+  test("exhausting the reset bucket does not lock login from the same client", async () => {
+    const cookie = await login(VOLUNTEER);
+    let resetLimited = false;
+    for (let i = 0; i < 15; i++) {
+      const res = await call(
+        "POST",
+        "/api/auth/reset-password",
+        { password: "newpass1234", currentPassword: "wrong-password" },
+        cookie,
+      );
+      if (res.status === 429) {
+        resetLimited = true;
+        break;
+      }
+    }
+    expect(resetLimited).toBe(true);
+
+    // Same process/IP, separate per-IP and per-account buckets for login.
+    const loginAfter = await call("POST", "/api/auth/login", {
+      email: VOLUNTEER,
+      password: "pass1234",
+    });
+    expect(loginAfter.status).toBe(200);
+  });
 });

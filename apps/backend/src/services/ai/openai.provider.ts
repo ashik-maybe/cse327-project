@@ -25,6 +25,26 @@ export function hasRemoteConfig(): boolean {
   return remoteConfig().enabled;
 }
 
+/**
+ * Maps provider-layer errors to stable service codes, preserving the
+ * distinctions callers act on (config, auth, rate limit, timeout,
+ * network, upstream, malformed output). Unknown errors are rethrown
+ * untouched so real defects surface as 500s instead of being mislabeled.
+ */
+export function classifyRemoteError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : "";
+  if (message === "AI_NOT_CONFIGURED") return error as Error;
+  if (message === "AI_HTTP_429") return new Error("AI_RATE_LIMITED");
+  if (message === "AI_HTTP_401" || message === "AI_HTTP_403") return new Error("AI_PROVIDER_AUTH_FAILED");
+  if (message === "AI_TIMEOUT") return new Error("AI_TIMEOUT");
+  if (message === "AI_NETWORK_ERROR") return new Error("AI_NETWORK_ERROR");
+  if (message === "AI_BAD_JSON" || message === "AI_EMPTY_RESPONSE" || message === "AI_BAD_RESPONSE" || message === "AI_RESPONSE_TOO_LARGE") {
+    return new Error("AI_BAD_RESPONSE");
+  }
+  if (message.startsWith("AI_HTTP_")) return new Error("AI_UPSTREAM_ERROR");
+  return error instanceof Error ? error : new Error(String(error));
+}
+
 type AudioPart = { type: "input_audio"; input_audio: { data: string; format: "wav" | "mp3" | "webm" | "ogg" | "mp4" | "m4a" } };
 type TextPart = { type: "text"; text: string };
 

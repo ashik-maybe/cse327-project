@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query"
 import { AuthProvider, useAuth } from "./auth"
-import { SESSION_EXPIRED_EVENT } from "./api"
+import { authApi, SESSION_EXPIRED_EVENT } from "./api"
 import { replayPendingCases } from "./offline"
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -68,7 +68,11 @@ function SessionExpiredRedirect() {
   const queryClient = useQueryClient()
 
   useEffect(() => {
-    const onExpired = () => {
+    const onExpired = async () => {
+      // Clear the stale cookie first (logout is idempotent even for an
+      // already-invalid session), otherwise the proxy keeps bouncing us
+      // between /login and /dashboard based on cookie presence alone.
+      await authApi.logout().catch(() => undefined)
       queryClient.clear()
       router.replace("/login")
     }

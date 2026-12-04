@@ -37,9 +37,17 @@ async function consume(key: string, maxAttempts: number, windowMs: number): Prom
   return (row?.count ?? 0) <= maxAttempts;
 }
 
-export function createRateLimiter(maxAttempts: number = MAX_ATTEMPTS, windowMs: number = WINDOW_MS) {
+export function createRateLimiter(
+  maxAttempts: number = MAX_ATTEMPTS,
+  windowMs: number = WINDOW_MS,
+  keyPrefix: string = "",
+) {
   return async function rateLimitBeforeHandle({ request, server, set }: any) {
-    const allowed = await consume(clientKey(request, server), maxAttempts, windowMs);
+    const client = clientKey(request, server);
+    // A prefix gives an endpoint its own bucket namespace while keeping the
+    // default key byte-for-byte unchanged for existing limiters.
+    const key = keyPrefix ? `${keyPrefix}:${client}` : client;
+    const allowed = await consume(key, maxAttempts, windowMs);
     if (!allowed) {
       set.status = 429;
       return { error: { message: "Too many attempts", code: "RATE_LIMITED" } };
@@ -83,5 +91,8 @@ export function createAccountRateLimiter(maxAttempts = MAX_ATTEMPTS, windowMs = 
 }
 
 export const authRateLimit = createRateLimiter();
+// Reset-password gets its own per-IP bucket: exhausting it with bad reset
+// attempts must not lock login/register from the same client.
+export const resetPasswordRateLimit = createRateLimiter(MAX_ATTEMPTS, WINDOW_MS, "reset-password");
 export const authAccountRateLimit = createAccountRateLimiter();
 export const aiRateLimit = createUserRateLimiter();

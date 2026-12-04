@@ -1,7 +1,7 @@
 import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { dbClient } from "../db/client";
 import { caseAttachments } from "../db/schema";
 import { AppError } from "../utils/errors";
@@ -100,14 +100,6 @@ export async function createCaseAttachments(caseId: string, user: User, files: U
   if (!record) throw new AppError("NOT_FOUND");
   if (!files.length) throw new AppError("ATTACHMENT_REQUIRED");
 
-  const existing = await dbClient
-    .select({ id: caseAttachments.id })
-    .from(caseAttachments)
-    .where(eq(caseAttachments.caseId, caseId));
-  if (existing.length + files.length > MAX_ATTACHMENTS_PER_CASE) {
-    throw new AppError("ATTACHMENT_TOO_MANY");
-  }
-
   // Validate every file up front so a bad file later in the batch cannot
   // leave earlier files from the same request persisted.
   const planned = files.map((file) => {
@@ -127,42 +119,49 @@ export async function createCaseAttachments(caseId: string, user: User, files: U
 
   const created: ReturnType<typeof toPublicAttachment>[] = [];
   const writtenPaths: string[] = [];
-  const insertedIds: string[] = [];
   try {
-    for (const { file, originalName, mimeType } of planned) {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
-        throw new AppError("ATTACHMENT_TOO_LARGE");
+    await dbClient.transaction(async (tx) => {
+      // Serialize concurrent batches for the same case: the cap check and
+      // the inserts must observe one consistent view, otherwise two
+      // parallel requests can both pass the check and exceed the cap.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${caseId}))`);
+      const existing = await tx
+        .select({ id: caseAttachments.id })
+        .from(caseAttachments)
+        .where(eq(caseAttachments.caseId, caseId));
+      if (existing.length + planned.length > MAX_ATTACHMENTS_PER_CASE) {
+        throw new AppError("ATTACHMENT_TOO_MANY");
       }
 
-      const storedName = `${randomUUID()}-${originalName}`;
-      const absolutePath = path.join(caseDir, storedName);
-      const relativePath = path.join(caseId, storedName);
-      await Bun.write(absolutePath, bytes);
-      writtenPaths.push(absolutePath);
+      for (const { file, originalName, mimeType } of planned) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
+          throw new AppError("ATTACHMENT_TOO_LARGE");
+        }
 
-      const [row] = await dbClient
-        .insert(caseAttachments)
-        .values({
-          caseId,
-          uploadedBy: user.id,
-          originalName,
-          mimeType,
-          sizeBytes: bytes.byteLength,
-          storagePath: relativePath,
-        })
-        .returning();
-      if (row) {
-        insertedIds.push(row.id);
-        created.push(toPublicAttachment(row));
+        const storedName = `${randomUUID()}-${originalName}`;
+        const absolutePath = path.join(caseDir, storedName);
+        const relativePath = path.join(caseId, storedName);
+        await Bun.write(absolutePath, bytes);
+        writtenPaths.push(absolutePath);
+
+        const [row] = await tx
+          .insert(caseAttachments)
+          .values({
+            caseId,
+            uploadedBy: user.id,
+            originalName,
+            mimeType,
+            sizeBytes: bytes.byteLength,
+            storagePath: relativePath,
+          })
+          .returning();
+        if (row) created.push(toPublicAttachment(row));
       }
-    }
+    });
   } catch (error) {
-    // Roll back this request's inserts and files so a failed batch leaves
-    // no partial attachment set behind.
-    if (insertedIds.length) {
-      await dbClient.delete(caseAttachments).where(inArray(caseAttachments.id, insertedIds)).catch(() => undefined);
-    }
+    // The transaction rolls back the inserts; files are not transactional,
+    // so remove every file this request wrote before surfacing the error.
     for (const writtenPath of writtenPaths) {
       await unlink(writtenPath).catch(() => undefined);
     }

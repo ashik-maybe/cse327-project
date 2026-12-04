@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { redactWithRegex } from "./anonymizer";
+import { afterEach, describe, expect, test } from "bun:test";
+import { anonymizeText, redactWithRegex } from "./anonymizer";
+import { env } from "../../env";
 
 function expectRedacted(input: string) {
   const result = redactWithRegex(input);
@@ -112,5 +113,59 @@ describe("anonymizer corpus (realistic camp notes)", () => {
     expect(result.text).not.toContain("রহিম");
     expect(result.text).not.toContain("01712345678");
     expect(result.text).toContain("My son has fever");
+  });
+});
+
+describe("anonymizeText remote mode", () => {
+  const originalEnv = {
+    aiBaseUrl: env.aiBaseUrl,
+    aiApiKey: env.aiApiKey,
+    aiModel: env.aiModel,
+    aiProvider: env.aiProvider,
+  };
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    env.aiBaseUrl = originalEnv.aiBaseUrl;
+    env.aiApiKey = originalEnv.aiApiKey;
+    env.aiModel = originalEnv.aiModel;
+    env.aiProvider = originalEnv.aiProvider;
+    globalThis.fetch = originalFetch;
+  });
+
+  test("remote mode with useAi and no config throws AI_NOT_CONFIGURED", async () => {
+    env.aiProvider = "remote";
+    env.aiBaseUrl = "";
+    env.aiApiKey = "";
+    env.aiModel = "";
+    await expect(anonymizeText("call 01712345678", true)).rejects.toThrow("AI_NOT_CONFIGURED");
+  });
+
+  test("auto mode with no config keeps the regex-first result", async () => {
+    env.aiProvider = "auto";
+    env.aiBaseUrl = "";
+    env.aiApiKey = "";
+    env.aiModel = "";
+    const result = await anonymizeText("call 01712345678", true);
+    expect(result.provider).toBe("regex");
+    expect(result.anonymizedText).not.toContain("01712345678");
+    expect(result.redactionCount).toBe(1);
+  });
+
+  test("auto mode with useAi absent is unchanged", async () => {
+    const result = await anonymizeText("call 01712345678");
+    expect(result.provider).toBe("regex");
+    expect(result.anonymizedText).not.toContain("01712345678");
+  });
+
+  test("remote mode surfaces a classified error when cleanup fails", async () => {
+    env.aiProvider = "remote";
+    env.aiBaseUrl = "https://example.invalid/v1";
+    env.aiApiKey = "test-key";
+    env.aiModel = "test-model";
+    globalThis.fetch = (async () => {
+      throw new TypeError("network down");
+    }) as unknown as typeof fetch;
+    await expect(anonymizeText("call 01712345678", true)).rejects.toThrow("AI_NETWORK_ERROR");
   });
 });

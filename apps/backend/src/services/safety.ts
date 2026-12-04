@@ -1,4 +1,4 @@
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, or } from "drizzle-orm";
 import { dbClient } from "../db/client";
 import { safetyReports, safetyEvents, users } from "../db/schema";
 import { AppError } from "../utils/errors";
@@ -31,7 +31,11 @@ async function recordSafetyEvent(input: { safetyReportId: string; actorUserId: s
 
 export async function listSafetyReports(filters: { status?: string; urgency?: string; page?: number; limit?: number }, user: User) {
   const { status, urgency, page = 1, limit = 20 } = filters;
-  const visibility = user.role === "team_lead" ? undefined : eq(safetyReports.createdBy, user.id);
+  // Mirror case visibility: volunteers see reports they created or that
+  // were assigned to them. Leads still see everything.
+  const visibility = user.role === "team_lead"
+    ? undefined
+    : or(eq(safetyReports.createdBy, user.id), eq(safetyReports.assignedTo, user.id));
   const where = and(
     visibility,
     status ? eq(safetyReports.status, status as SafetyStatus) : undefined,
@@ -74,7 +78,11 @@ async function findSafetyReportByClientId(clientId: string, userId: string) {
 export async function getSafetyReport(id: string, user: User) {
   const [record] = await dbClient.select().from(safetyReports).where(eq(safetyReports.id, id)).limit(1);
   if (!record) return null;
-  if (user.role !== "team_lead" && record.createdBy !== user.id) throw new AppError("FORBIDDEN");
+  if (
+    user.role !== "team_lead" &&
+    record.createdBy !== user.id &&
+    record.assignedTo !== user.id
+  ) throw new AppError("FORBIDDEN");
   return toView(record, user);
 }
 

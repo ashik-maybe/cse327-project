@@ -563,7 +563,7 @@ export default function NewCasePage() {
 
   const handleUseLocation = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeoError(t("cases_new.err_mic_unavailable"))
+      setGeoError(t("cases_new.err_geo_unavailable"))
       return
     }
     setGeoError(null)

@@ -59,7 +59,12 @@ All eight milestones are implemented on `shared`.
 - Two stale per-app `bun.lock` files are still tracked alongside the workspace
   lock.
 - The Next proxy only checks cookie presence; API auth remains the real
-  boundary.
+  boundary. The edge cannot validate the backend's HMAC session token, so
+  the presence check is deliberate and routing-only — every API route still
+  validates the session and authorizes independently. The tradeoff is that
+  an invalid/stale cookie can trigger a /login <-> /dashboard bounce until
+  AuthProvider's session-expired handler clears it via the idempotent
+  POST /api/auth/logout (which succeeds even for an invalid session).
 - AI output is untrusted content; prompts delimit input but do not defend
   against prompt injection beyond category/urgency allowlists.
 - Some route handlers still use `any` for Elysia's derived user because the

@@ -89,10 +89,16 @@ export const aiRoute = new Elysia({ prefix: "/api/ai" }).use(authContext)
       throw error;
     }
   }, { body: aiBodyT, beforeHandle: aiRateLimit })
-  .post("/anonymize", ({ body, user }) => {
+  .post("/anonymize", async ({ body, user, set }) => {
     requireUser(user);
     const input = anonymizeSchema.parse(body);
-    return anonymize(input.text, input.useAi);
+    try {
+      return await anonymize(input.text, input.useAi);
+    } catch (error) {
+      const mapped = mapAiError(error, set);
+      if (mapped) return mapped;
+      throw error;
+    }
   }, { body: aiBodyT, beforeHandle: aiRateLimit })
   .post("/follow-up", async ({ body, user, set }) => {
     requireUser(user);

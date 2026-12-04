@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { sql } from "drizzle-orm";
-import { cases, users } from "../../src/db/schema";
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import { eq, sql } from "drizzle-orm";
+import { caseAttachments, cases, users } from "../../src/db/schema";
 import { hash } from "../../src/utils/password";
 import { getDashboardSummary } from "../../src/services/dashboard.service";
 import { CASE_EXPORT_LIMIT, exportCasesCsv } from "../../src/services/case.service";
+import { createCaseAttachments, MAX_ATTACHMENTS_PER_CASE } from "../../src/services/case-attachments.service";
 import { resetDb, testDb, userId, LEAD, OTHER, VOLUNTEER } from "../http/helpers";
 
 describe("database migrations and constraints", () => {
@@ -144,5 +147,47 @@ describe("database migrations and constraints", () => {
     expect(result.truncated).toBe(false);
     expect(result.csv).toContain("'=2+2+cmd");
     expect(result.csv).toContain("'@SUM(A1)");
+  });
+
+  test("concurrent attachment batches cannot exceed the per-case cap", async () => {
+    const volunteerId = await userId(VOLUNTEER);
+    const [caseRow] = await testDb.insert(cases).values({
+      createdBy: volunteerId,
+      summary: "attachment-race",
+      category: "other",
+      urgency: "low",
+      status: "new",
+    }).returning();
+    const uploadsDir = path.resolve(import.meta.dir, "../../data/uploads/case-attachments", caseRow.id);
+
+    try {
+      const files = () => Array.from({ length: 12 }, (_, i) => {
+        const bytes = new TextEncoder().encode(`file-${i}`);
+        return {
+          name: `race-${i}.txt`,
+          type: "text/plain",
+          size: bytes.byteLength,
+          arrayBuffer: async () => bytes.buffer,
+        };
+      });
+      const user = { id: volunteerId, role: "volunteer" };
+      const results = await Promise.allSettled([
+        createCaseAttachments(caseRow.id, user, files()),
+        createCaseAttachments(caseRow.id, user, files()),
+      ]);
+
+      const rejected = results.filter((result) => result.status === "rejected") as PromiseRejectedResult[];
+      expect(rejected).toHaveLength(1);
+      expect((rejected[0].reason as { code?: string }).code).toBe("ATTACHMENT_TOO_MANY");
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+
+      const rows = await testDb.select({ id: caseAttachments.id }).from(caseAttachments)
+        .where(eq(caseAttachments.caseId, caseRow.id));
+      expect(rows.length).toBeLessThanOrEqual(MAX_ATTACHMENTS_PER_CASE);
+      expect(rows.length).toBe(12);
+    } finally {
+      await testDb.delete(caseAttachments).where(eq(caseAttachments.caseId, caseRow.id));
+      await rm(uploadsDir, { recursive: true, force: true });
+    }
   });
 });
