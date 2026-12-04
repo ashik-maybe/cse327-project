@@ -85,6 +85,10 @@ AI_MODEL=...
 
 Gemini is one option; OpenAI, Ollama, vLLM and similar services work with the
 same configuration. `GEMINI_API_KEY` / `GEMINI_MODEL` are accepted as aliases.
+`AI_PROVIDER=auto` (default) falls back deterministically on any remote
+failure; `AI_PROVIDER=remote` fails fast at startup on incomplete config and
+returns explicit errors instead of falling back. Unknown `AI_PROVIDER`
+values refuse to start.
 
 ## OAuth (optional)
 

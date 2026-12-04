@@ -11,6 +11,7 @@ import {
   triageWithRemote,
 } from "./openai.provider";
 import { anonymizeText } from "./anonymizer";
+import { env } from "../../env";
 
 export type AiProvider = "remote" | "fallback" | "regex" | "regex+remote" | "sample";
 
@@ -18,7 +19,6 @@ export type CaseIntakeInput = {
   banglaText?: string;
   audioBase64?: string;
   audioMimeType?: string;
-  includeTriage?: boolean;
   sampleId?: string;
 };
 
@@ -57,8 +57,35 @@ export function listSampleFixtureIds(): string[] {
   return Object.keys(SAMPLE_FIXTURES);
 }
 
-export function isAudioOnly(input: CaseIntakeInput): boolean {
-  return Boolean(input.audioBase64) && !input.banglaText && !input.sampleId;
+/**
+ * In AI_PROVIDER=remote mode a missing/partial configuration is an
+ * explicit error, never a silent fallback. In auto mode callers fall back
+ * to the deterministic provider as before.
+ */
+function assertRemoteModeConfigured() {
+  if (env.aiProvider === "remote" && !hasRemoteConfig()) {
+    throw new Error("AI_NOT_CONFIGURED");
+  }
+}
+
+/**
+ * Maps provider-layer errors to stable service codes, preserving the
+ * distinctions callers act on (config, auth, rate limit, timeout,
+ * network, upstream, malformed output). Unknown errors are rethrown
+ * untouched so real defects surface as 500s instead of being mislabeled.
+ */
+export function classifyRemoteError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : "";
+  if (message === "AI_NOT_CONFIGURED") return error as Error;
+  if (message === "AI_HTTP_429") return new Error("AI_RATE_LIMITED");
+  if (message === "AI_HTTP_401" || message === "AI_HTTP_403") return new Error("AI_PROVIDER_AUTH_FAILED");
+  if (message === "AI_TIMEOUT") return new Error("AI_TIMEOUT");
+  if (message === "AI_NETWORK_ERROR") return new Error("AI_NETWORK_ERROR");
+  if (message === "AI_BAD_JSON" || message === "AI_EMPTY_RESPONSE" || message === "AI_BAD_RESPONSE" || message === "AI_RESPONSE_TOO_LARGE") {
+    return new Error("AI_BAD_RESPONSE");
+  }
+  if (message.startsWith("AI_HTTP_")) return new Error("AI_UPSTREAM_ERROR");
+  return error instanceof Error ? error : new Error(String(error));
 }
 
 export async function caseIntake(input: CaseIntakeInput) {
@@ -76,6 +103,7 @@ export async function caseIntake(input: CaseIntakeInput) {
   }
 
   if (input.audioBase64 && !input.banglaText) {
+    assertRemoteModeConfigured();
     if (!hasRemoteConfig()) throw new Error("AUDIO_REQUIRES_AI");
     try {
       const result = await intakeAudioWithRemote(input.audioBase64, input.audioMimeType ?? "audio/wav");
@@ -88,28 +116,33 @@ export async function caseIntake(input: CaseIntakeInput) {
         provider: "remote" as const,
       };
     } catch (error) {
-      if (error instanceof Error && error.message === "AUDIO_FORMAT_UNSUPPORTED") throw error;
       const msg = error instanceof Error ? error.message : "";
-      const name = error instanceof Error ? error.name : "";
-      if (name === "TimeoutError" || name === "AbortError" || msg.toLowerCase().includes("timeout")) {
-        throw new Error("AUDIO_TIMEOUT");
+      if (msg === "AUDIO_FORMAT_UNSUPPORTED" || msg === "AI_NOT_CONFIGURED") throw error;
+      const classified = classifyRemoteError(error).message;
+      if (classified === "AI_TIMEOUT") throw new Error("AUDIO_TIMEOUT");
+      if (classified === "AI_RATE_LIMITED") throw new Error("AUDIO_RATE_LIMITED");
+      if (classified === "AI_PROVIDER_AUTH_FAILED") throw new Error("AI_PROVIDER_AUTH_FAILED");
+      if (classified === "AI_NETWORK_ERROR") throw new Error("AUDIO_NETWORK_ERROR");
+      if (classified === "AI_BAD_RESPONSE" || classified === "AI_UPSTREAM_ERROR") {
+        throw new Error("AUDIO_TRANSCRIPTION_FAILED");
       }
-      if (msg === "AI_HTTP_429") throw new Error("AUDIO_RATE_LIMITED");
-      if (msg.startsWith("AI_HTTP_")) throw new Error("AUDIO_TRANSCRIPTION_FAILED");
-      if (error instanceof TypeError) throw new Error("AUDIO_NETWORK_ERROR");
-      throw new Error("AUDIO_TRANSCRIPTION_FAILED");
+      // Unknown defect: let it surface as a 500 instead of a fake
+      // "transcription failed".
+      throw error;
     }
   }
 
   const text = (input.banglaText ?? "").trim();
   if (!text) throw new Error("TEXT_REQUIRED");
 
+  assertRemoteModeConfigured();
   if (hasRemoteConfig()) {
     try {
       const result = await intakeWithRemote(text);
       return { ...result, originalText: text, provider: "remote" as const };
-    } catch {
-      // fall through to deterministic fallback
+    } catch (error) {
+      if (env.aiProvider === "remote") throw classifyRemoteError(error);
+      // auto mode: fall through to deterministic fallback
     }
   }
   const triage = triageWithFallback(text);
@@ -122,12 +155,14 @@ export async function caseIntake(input: CaseIntakeInput) {
 }
 
 export async function triage(text: string) {
+  assertRemoteModeConfigured();
   if (hasRemoteConfig()) {
     try {
       const result = await triageWithRemote(text);
       return { ...result, provider: "remote" as const };
-    } catch {
-      // fall through to deterministic fallback
+    } catch (error) {
+      if (env.aiProvider === "remote") throw classifyRemoteError(error);
+      // auto mode: fall through to deterministic fallback
     }
   }
   return { ...triageWithFallback(text), provider: "fallback" as const };
@@ -140,12 +175,14 @@ export async function anonymize(text: string, useRemote?: boolean) {
 export async function followUp(summary?: string, category?: string) {
   const basis = summary ?? (category ? `Case category: ${category}` : "");
   if (basis) {
+    assertRemoteModeConfigured();
     if (hasRemoteConfig()) {
       try {
         const suggestion = await followUpWithRemote(basis);
         if (suggestion) return { suggestion, provider: "remote" as const };
-      } catch {
-        // fall through to deterministic fallback
+      } catch (error) {
+        if (env.aiProvider === "remote") throw classifyRemoteError(error);
+        // auto mode: fall through to deterministic fallback
       }
     }
     return { suggestion: followUpWithFallback(basis), provider: "fallback" as const };

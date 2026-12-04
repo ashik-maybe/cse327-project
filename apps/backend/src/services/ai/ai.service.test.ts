@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { caseIntake } from "./ai.service";
+import { afterEach, describe, expect, test } from "bun:test";
+import { env } from "../../env";
+import { caseIntake, followUp, triage } from "./ai.service";
 import { hasRemoteConfig, intakeAudioWithRemote } from "./openai.provider";
 
 describe("caseIntake error mapping inputs", () => {
@@ -24,6 +25,59 @@ describe("caseIntake error mapping inputs", () => {
     expect(result.provider).toBe("sample");
     expect(result.originalText).toContain("ছাউনি");
     expect(result.category).toBe("shelter");
+  });
+});
+
+describe("AI_PROVIDER=remote with incomplete config", () => {
+  const original = {
+    aiBaseUrl: env.aiBaseUrl,
+    aiApiKey: env.aiApiKey,
+    aiModel: env.aiModel,
+    aiProvider: env.aiProvider,
+  };
+
+  afterEach(() => {
+    env.aiBaseUrl = original.aiBaseUrl;
+    env.aiApiKey = original.aiApiKey;
+    env.aiModel = original.aiModel;
+    env.aiProvider = original.aiProvider;
+  });
+
+  function setRemoteMisconfigured() {
+    env.aiProvider = "remote";
+    env.aiBaseUrl = "";
+    env.aiApiKey = "";
+    env.aiModel = "";
+  }
+
+  test("text intake throws AI_NOT_CONFIGURED instead of silently falling back", async () => {
+    setRemoteMisconfigured();
+    await expect(caseIntake({ banglaText: "আমার ঘর ভেঙেছে" })).rejects.toThrow("AI_NOT_CONFIGURED");
+  });
+
+  test("triage throws AI_NOT_CONFIGURED instead of silently falling back", async () => {
+    setRemoteMisconfigured();
+    await expect(triage("need shelter")).rejects.toThrow("AI_NOT_CONFIGURED");
+  });
+
+  test("follow-up throws AI_NOT_CONFIGURED instead of silently falling back", async () => {
+    setRemoteMisconfigured();
+    await expect(followUp("Family needs shelter", "shelter")).rejects.toThrow("AI_NOT_CONFIGURED");
+  });
+
+  test("audio intake throws AI_NOT_CONFIGURED (distinct from auto-mode AUDIO_REQUIRES_AI)", async () => {
+    setRemoteMisconfigured();
+    await expect(caseIntake({ audioBase64: "ZmFrZQ==", audioMimeType: "audio/webm" })).rejects.toThrow("AI_NOT_CONFIGURED");
+  });
+
+  test("auto mode with incomplete config still falls back deterministically", async () => {
+    env.aiProvider = "auto";
+    env.aiBaseUrl = "";
+    env.aiApiKey = "";
+    env.aiModel = "";
+    const result = await triage("আমার ঘর ভেঙে গেছে, বাচ্চাদের নিয়ে বিপদে আছি");
+    expect(result.provider).toBe("fallback");
+    expect(["low", "medium", "high", "critical"]).toContain(result.urgency);
   });
 });
 

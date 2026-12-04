@@ -2,7 +2,10 @@ export type AiProviderMode = "auto" | "remote" | "fallback";
 
 function aiProviderMode(): AiProviderMode {
   const value = (process.env.AI_PROVIDER ?? "auto").trim().toLowerCase();
-  return value === "remote" || value === "fallback" ? value : "auto";
+  if (value === "" || value === "auto") return "auto";
+  if (value === "remote" || value === "fallback") return value;
+  // A typo must not silently change AI behavior.
+  throw new Error(`Unknown AI_PROVIDER "${value}" (expected auto, remote, or fallback)`);
 }
 
 function aiTimeoutMs(): number {
@@ -62,6 +65,24 @@ const INSECURE_SECRETS = new Set([
   "change_this",
   "secret",
 ]);
+
+/** Field names (never values) missing from the remote AI configuration. */
+export function missingAiConfigFields(): string[] {
+  const missing: string[] = [];
+  if (!env.aiBaseUrl) missing.push("AI_BASE_URL");
+  if (!env.aiApiKey) missing.push("AI_API_KEY");
+  if (!env.aiModel) missing.push("AI_MODEL");
+  return missing;
+}
+
+/** Fail fast when AI_PROVIDER=remote was requested but not fully configured. */
+export function assertAiConfig(): void {
+  if (env.aiProvider !== "remote") return;
+  const missing = missingAiConfigFields();
+  if (missing.length) {
+    throw new Error(`AI_PROVIDER=remote but AI config is incomplete (missing: ${missing.join(", ")})`);
+  }
+}
 
 /** Fail closed when a production deployment keeps the known demo defaults. */
 export function assertProductionSecrets(): void {

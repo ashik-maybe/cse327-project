@@ -122,7 +122,7 @@ export default function NewSafetyReportPage() {
                 </Alert>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">Privacy:</span> The original note stays on this device and is not stored. Only the anonymized description you submit is saved.
+                <span className="font-medium text-foreground">Privacy:</span> The original note stays on this device and is not stored. Only the anonymized description you submit is saved. Automatic redaction is best-effort and can miss names or locations in running text — review the preview and remove identifying details yourself before submitting.
               </p>
             </div>
             <div className="space-y-1.5">

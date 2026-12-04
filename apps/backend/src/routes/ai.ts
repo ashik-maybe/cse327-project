@@ -12,7 +12,30 @@ const aiBodyT = t.Object({
   text: t.Optional(t.String()),
   summary: t.Optional(t.String()),
   category: t.Optional(t.String()),
+  useAi: t.Optional(t.Boolean()),
 });
+
+/**
+ * Maps classified AI service errors to HTTP responses, preserving the
+ * config/auth/rate-limit/timeout distinctions. Returns null for errors it
+ * does not own (caller rethrows → global 500).
+ */
+function mapAiError(error: unknown, set: any): unknown {
+  const code = error instanceof Error ? error.message : "";
+  const table: Record<string, { status: number; responseCode: string; message: string }> = {
+    AI_NOT_CONFIGURED: { status: 503, responseCode: "AI_NOT_CONFIGURED", message: "AI endpoint is not configured on the server. Use text intake or contact an administrator." },
+    AI_PROVIDER_AUTH_FAILED: { status: 502, responseCode: "AI_PROVIDER_AUTH_FAILED", message: "The AI provider rejected the server credentials. Contact an administrator." },
+    AI_RATE_LIMITED: { status: 429, responseCode: "RATE_LIMITED", message: "Too many AI requests. Wait a moment and try again." },
+    AI_TIMEOUT: { status: 408, responseCode: "TIMEOUT", message: "AI analysis timed out. Try again." },
+    AI_NETWORK_ERROR: { status: 502, responseCode: "NETWORK_ERROR", message: "Could not reach the AI service. Try again." },
+    AI_UPSTREAM_ERROR: { status: 502, responseCode: "AI_UPSTREAM_ERROR", message: "The AI service returned an error. Try again." },
+    AI_BAD_RESPONSE: { status: 502, responseCode: "AI_BAD_RESPONSE", message: "The AI service returned an unusable response. Try again." },
+  };
+  const mapped = table[code];
+  if (!mapped) return null;
+  set.status = mapped.status;
+  return { error: { message: mapped.message, code: mapped.responseCode } };
+}
 
 
 export const aiRoute = new Elysia({ prefix: "/api/ai" }).use(authContext)
@@ -51,20 +74,34 @@ export const aiRoute = new Elysia({ prefix: "/api/ai" }).use(authContext)
         set.status = 502;
         return { error: { message: "Audio could not be analyzed. Try a shorter or clearer clip, or fill the form manually.", code: "AUDIO_TRANSCRIPTION_FAILED" } };
       }
+      const mapped = mapAiError(error, set);
+      if (mapped) return mapped;
       throw error;
     }
   }, { body: aiBodyT, beforeHandle: aiRateLimit })
-  .post("/triage", ({ body, user }) => {
+  .post("/triage", async ({ body, user, set }) => {
     requireUser(user);
-    return triage(triageSchema.parse(body).text);
+    try {
+      return await triage(triageSchema.parse(body).text);
+    } catch (error) {
+      const mapped = mapAiError(error, set);
+      if (mapped) return mapped;
+      throw error;
+    }
   }, { body: aiBodyT, beforeHandle: aiRateLimit })
   .post("/anonymize", ({ body, user }) => {
     requireUser(user);
     const input = anonymizeSchema.parse(body);
     return anonymize(input.text, input.useAi);
   }, { body: aiBodyT, beforeHandle: aiRateLimit })
-  .post("/follow-up", ({ body, user }) => {
+  .post("/follow-up", async ({ body, user, set }) => {
     requireUser(user);
-    const input = followUpSchema.parse(body);
-    return followUp(input.summary, input.category);
+    try {
+      const input = followUpSchema.parse(body);
+      return await followUp(input.summary, input.category);
+    } catch (error) {
+      const mapped = mapAiError(error, set);
+      if (mapped) return mapped;
+      throw error;
+    }
   }, { body: aiBodyT, beforeHandle: aiRateLimit });

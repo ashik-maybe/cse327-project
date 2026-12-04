@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { followUpPrompt, intakeAudioPrompt, intakePrompt, triagePrompt, anonymizeCleanupPrompt } from "./prompts";
 import { NEXT_CONTACT_BY_CATEGORY, type TriageResult } from "./fallback.provider";
 import { env } from "../../env";
@@ -30,21 +31,36 @@ type TextPart = { type: "text"; text: string };
 async function chat(content: string | Array<TextPart | AudioPart>): Promise<string> {
   const config = remoteConfig();
   if (!config.enabled) throw new Error("AI_NOT_CONFIGURED");
-  const res = await fetch(`${config.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${config.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: config.model,
-      temperature: 0,
-      messages: [{ role: "user", content }],
-    }),
-    signal: AbortSignal.timeout(config.timeoutMs),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${config.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.model,
+        temperature: 0,
+        messages: [{ role: "user", content }],
+      }),
+      signal: AbortSignal.timeout(config.timeoutMs),
+    });
+  } catch (error) {
+    // Classify transport failures here so callers never have to guess
+    // whether a raw TypeError means "network" or a programming bug.
+    const name = error instanceof Error ? error.name : "";
+    const message = error instanceof Error ? error.message : "";
+    if (name === "TimeoutError" || name === "AbortError" || message.toLowerCase().includes("timeout")) {
+      throw new Error("AI_TIMEOUT");
+    }
+    if (error instanceof TypeError) throw new Error("AI_NETWORK_ERROR");
+    throw error;
+  }
   if (!res.ok) throw new Error(`AI_HTTP_${res.status}`);
-  const data = (await res.json()) as {
+  const data = (await res.json().catch(() => {
+    throw new Error("AI_BAD_RESPONSE");
+  })) as {
     choices?: Array<{ message?: { content?: string | Array<{ text?: string }> | null } }>;
   };
   const raw = data.choices?.[0]?.message?.content;
@@ -63,7 +79,42 @@ export function parseJsonObject(raw: string): Record<string, unknown> {
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   if (start === -1 || end === -1) throw new Error("AI_BAD_JSON");
-  return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+  } catch (cause) {
+    throw new Error("AI_BAD_JSON", { cause });
+  }
+}
+
+// Model output is untrusted: validate shape and bound sizes before use.
+// Empty required text is a contract failure, not a silent default.
+export const MAX_SUMMARY_CHARS = 2000;
+export const MAX_TRANSCRIPT_CHARS = 10000;
+export const MAX_CLEANUP_CHARS = 10000;
+export const MAX_FOLLOW_UP_CHARS = 2000;
+
+const intakeOutputSchema = z.object({
+  englishSummary: z.string().trim().min(1).max(MAX_SUMMARY_CHARS),
+  category: z.string().trim().max(50).optional(),
+  urgency: z.string().trim().max(20).optional(),
+});
+
+const audioIntakeOutputSchema = z.object({
+  transcript: z.string().trim().min(1).max(MAX_TRANSCRIPT_CHARS),
+  englishSummary: z.string().trim().min(1).max(MAX_SUMMARY_CHARS),
+  category: z.string().trim().max(50).optional(),
+  urgency: z.string().trim().max(20).optional(),
+});
+
+const triageOutputSchema = z.object({
+  category: z.string().trim().max(50).optional(),
+  urgency: z.string().trim().max(20).optional(),
+});
+
+function parseModelOutput<T>(schema: z.ZodType<T>, parsed: Record<string, unknown>): T {
+  const result = schema.safeParse(parsed);
+  if (!result.success) throw new Error("AI_BAD_RESPONSE", { cause: result.error });
+  return result.data;
 }
 
 const CATEGORIES = ["shelter", "protection", "food", "wash", "health", "other"] as const;
@@ -91,10 +142,10 @@ export function audioFormat(mimeType: string): "wav" | "mp3" | "webm" | "ogg" | 
 
 export async function intakeWithRemote(banglaText: string) {
   const raw = await chat(intakePrompt(banglaText));
-  const parsed = parseJsonObject(raw);
+  const parsed = parseModelOutput(intakeOutputSchema, parseJsonObject(raw));
   const category = asCategory(parsed.category);
   return {
-    englishSummary: String(parsed.englishSummary ?? "").trim() || "Summary unavailable.",
+    englishSummary: parsed.englishSummary,
     category,
     urgency: asUrgency(parsed.urgency),
     nextContact: NEXT_CONTACT_BY_CATEGORY[category],
@@ -108,11 +159,11 @@ export async function intakeAudioWithRemote(audioBase64: string, mimeType: strin
     { type: "text", text: intakeAudioPrompt },
     { type: "input_audio", input_audio: { data: audioBase64, format } },
   ]);
-  const parsed = parseJsonObject(raw);
+  const parsed = parseModelOutput(audioIntakeOutputSchema, parseJsonObject(raw));
   const category = asCategory(parsed.category);
   return {
-    transcript: String(parsed.transcript ?? "").trim(),
-    englishSummary: String(parsed.englishSummary ?? "").trim() || "Summary unavailable.",
+    transcript: parsed.transcript,
+    englishSummary: parsed.englishSummary,
     category,
     urgency: asUrgency(parsed.urgency),
     nextContact: NEXT_CONTACT_BY_CATEGORY[category],
@@ -121,15 +172,20 @@ export async function intakeAudioWithRemote(audioBase64: string, mimeType: strin
 
 export async function triageWithRemote(text: string): Promise<TriageResult> {
   const raw = await chat(triagePrompt(text));
-  const parsed = parseJsonObject(raw);
+  const parsed = parseModelOutput(triageOutputSchema, parseJsonObject(raw));
   const category = asCategory(parsed.category);
   return { category, urgency: asUrgency(parsed.urgency), nextContact: NEXT_CONTACT_BY_CATEGORY[category] };
 }
 
 export async function anonymizeCleanupWithRemote(redactedText: string): Promise<string> {
-  return (await chat(anonymizeCleanupPrompt(redactedText))).trim();
+  const cleaned = (await chat(anonymizeCleanupPrompt(redactedText))).trim();
+  if (cleaned.length > MAX_CLEANUP_CHARS) throw new Error("AI_RESPONSE_TOO_LARGE");
+  return cleaned;
 }
 
 export async function followUpWithRemote(summary: string): Promise<string> {
-  return (await chat(followUpPrompt(summary))).trim();
+  const suggestion = (await chat(followUpPrompt(summary))).trim();
+  if (!suggestion) throw new Error("AI_EMPTY_RESPONSE");
+  if (suggestion.length > MAX_FOLLOW_UP_CHARS) throw new Error("AI_RESPONSE_TOO_LARGE");
+  return suggestion;
 }
