@@ -72,6 +72,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-svh bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus:ring-2 focus:ring-ring"
+      >
+        {t("shell.skip_to_content")}
+      </a>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r bg-sidebar px-3 py-4 md:flex">
         <div className="mb-6 flex items-center gap-2 px-2">
           <FirstAid className="size-6 text-primary" aria-hidden />
@@ -96,7 +102,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             {pendingCount > 0 ? (
               <span
                 className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
-                title={t("cases.pending_title")}
+                role="status"
+                aria-atomic="true"
+                aria-label={`${pendingCount} ${t("shell.pending")} — ${t("shell.pending_explained")}`}
               >
                 {pendingCount} {t("shell.pending")}
               </span>
@@ -117,35 +125,40 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-24 md:pb-10 lg:px-8">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pt-6 pb-24 md:pb-10 lg:px-8">
           {syncFailures.length > 0 ? (
-            <div className="mb-4 space-y-2">
-              {syncFailures.map((failure) => (
-                <Alert key={failure.id} variant="destructive">
-                  <AlertDescription className="flex items-center justify-between gap-3">
-                    <span>
-                      {failure.label} {t("shell.sync_failed_suffix")}: {failure.error}
-                    </span>
-                    <span className="flex gap-3">
-                      <button
-                        type="button"
-                        className="text-xs underline underline-offset-2"
-                        onClick={() => void retryFailedSync(failure.id)}
-                      >
-                        {t("action.retry")}
-                      </button>
-                      <button
-                        type="button"
-                        className="text-xs underline underline-offset-2"
-                        onClick={() => void dismissFailedSync(failure.id)}
-                      >
-                        {t("action.dismiss")}
-                      </button>
-                    </span>
-                  </AlertDescription>
-                </Alert>
-              ))}
-            </div>
+            <Alert variant="destructive" className="mb-4">
+              <AlertDescription>
+                <ul className="space-y-3">
+                  {syncFailures.map((failure) => (
+                    <li
+                      key={failure.id}
+                      className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <span>
+                        {failure.label} {t("shell.sync_failed_suffix")}: {failure.error}
+                      </span>
+                      <span className="flex shrink-0 gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void retryFailedSync(failure.id)}
+                        >
+                          {t("action.retry")}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void dismissFailedSync(failure.id)}
+                        >
+                          {t("action.dismiss")}
+                        </Button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
           ) : null}
           {children}
         </main>

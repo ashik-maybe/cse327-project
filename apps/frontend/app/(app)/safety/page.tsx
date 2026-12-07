@@ -99,7 +99,7 @@ export default function SafetyPage() {
                     <p className="text-sm text-muted-foreground">{t(`safety.type_${report.incidentType}`)}</p>
                     <p className="text-sm text-muted-foreground">{t("safety.urgency_label")} {t(`urgency.${report.urgency}`)}</p>
                   </div>
-                  <Button size="xs" variant="outline" render={<Link href={`/safety/${report.id}`} />}>{t("common.open")}</Button>
+                  <Button size="sm" variant="outline" className="min-h-11" render={<Link href={`/safety/${report.id}`} />}>{t("common.open")}</Button>
                 </div>
                 <p className="text-xs text-muted-foreground">{formatDateTime(report.createdAt, locale)}</p>
                 {isLead ? (
@@ -123,8 +123,8 @@ export default function SafetyPage() {
                       </SelectContent>
                     </Select>
                     <div className="flex flex-wrap gap-2">
-                      <Button size="xs" variant="outline" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "safe", needsFollowUp: false } })}>{t("safety.mark_safe")}</Button>
-                      <Button size="xs" variant="outline" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "needs_follow_up", needsFollowUp: true } })}>{t("safety.needs_follow_up")}</Button>
+                      <Button size="sm" variant="outline" className="min-h-11" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "safe", needsFollowUp: false } })}>{t("safety.mark_safe")}</Button>
+                      <Button size="sm" variant="outline" className="min-h-11" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "needs_follow_up", needsFollowUp: true } })}>{t("safety.needs_follow_up")}</Button>
                     </div>
                   </div>
                 ) : (

@@ -19,15 +19,16 @@ import {
 const CAMP_CENTER: [number, number] = [21.1952, 92.1523]
 
 function markerIcon(color: string, selected = false) {
-  const size = selected ? 24 : 18
+  const dot = selected ? 24 : 18
+  const hit = 44
   const border = selected ? "3px solid #111827" : "2px solid #fff"
 
   return L.divIcon({
     className: "",
-    html: `<span style="display:block;width:${size}px;height:${size}px;border-radius:9999px;background:${color};border:${border};box-shadow:0 0 0 2px rgba(0,0,0,0.25);box-sizing:border-box"></span>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    popupAnchor: [0, -(size / 2 + 2)],
+    html: `<span style="display:flex;align-items:center;justify-content:center;width:${hit}px;height:${hit}px;background:transparent"><span style="display:block;width:${dot}px;height:${dot}px;border-radius:9999px;background:${color};border:${border};box-shadow:0 0 0 2px rgba(0,0,0,0.25);box-sizing:border-box"></span></span>`,
+    iconSize: [hit, hit],
+    iconAnchor: [hit / 2, hit / 2],
+    popupAnchor: [0, -(dot / 2 + 2)],
   })
 }
 
@@ -81,7 +82,15 @@ function SelectionController({
     const point = points.find((entry) => entry.id === selectedPointId)
     if (!point) return
 
-    map.flyTo([point.latitude, point.longitude], Math.max(map.getZoom(), 15), { duration: 0.6 })
+    const target: [number, number] = [point.latitude, point.longitude]
+    const zoom = Math.max(map.getZoom(), 15)
+    const prefersReducedMotion =
+      typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (prefersReducedMotion) {
+      map.setView(target, zoom, { animate: false })
+    } else {
+      map.flyTo(target, zoom, { duration: 0.6 })
+    }
     const marker = markerRefs.current[selectedPointId]
     // Open after movement starts so the popup is anchored to the destination.
     marker?.openPopup()

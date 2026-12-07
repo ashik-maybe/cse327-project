@@ -125,6 +125,8 @@
     }
   html {
     @apply font-sans;
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
     }
 }
 

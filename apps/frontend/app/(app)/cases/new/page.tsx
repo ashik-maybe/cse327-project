@@ -738,6 +738,7 @@ export default function NewCasePage() {
                 type="button"
                 variant="outline"
                 size="sm"
+                className="min-h-11"
                 disabled={analyze.isPending}
                 onClick={() => {
                   setLastIntakeMode("text")
@@ -822,6 +823,7 @@ export default function NewCasePage() {
                   type="button"
                   variant="ghost"
                   size="sm"
+                  className="min-h-11"
                   onClick={handleRemoveAudio}
                   disabled={voiceStatus === "analyzing"}
                 >
@@ -831,7 +833,7 @@ export default function NewCasePage() {
               ) : null}
             </div>
 
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground" role="status">
               {t("cases_new.status_label")}{" "}
               <span className="font-medium text-foreground">
                 {voiceStatus === "idle" && t("cases_new.status_idle")}
@@ -1185,7 +1187,7 @@ export default function NewCasePage() {
                   </Button>
                 </div>
               </div>
-              {geoError ? <p className="text-xs text-destructive">{geoError}</p> : null}
+              {geoError ? <p className="text-xs text-destructive" role="alert">{geoError}</p> : null}
               {coordinatesOpen ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Input

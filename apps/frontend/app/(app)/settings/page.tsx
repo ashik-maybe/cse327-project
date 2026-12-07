@@ -194,6 +194,7 @@ export default function SettingsPage() {
           <div className="flex items-center gap-2">
             <Button
               size="sm"
+              className="min-h-11"
               onClick={() => {
                 setPasswordMessage(null)
                 if (newPassword.length < 8) {
@@ -225,8 +226,8 @@ export default function SettingsPage() {
         <CardContent className="flex items-center justify-between gap-4 text-sm">
           <span className="text-muted-foreground">{t("settings.language_help")}</span>
           <div className="flex gap-2">
-            <Button size="sm" variant={locale === "en" ? "default" : "outline"} onClick={() => setLocale("en")}>English</Button>
-            <Button size="sm" variant={locale === "bn" ? "default" : "outline"} onClick={() => setLocale("bn")}>বাংলা</Button>
+            <Button size="sm" className="min-h-11" variant={locale === "en" ? "default" : "outline"} onClick={() => setLocale("en")}>English</Button>
+            <Button size="sm" className="min-h-11" variant={locale === "bn" ? "default" : "outline"} onClick={() => setLocale("bn")}>বাংলা</Button>
           </div>
         </CardContent>
       </Card>
@@ -265,6 +266,7 @@ export default function SettingsPage() {
                 <Button
                   size="sm"
                   variant="outline"
+                  className="min-h-11"
                   onClick={async () => {
                     setNotifMessage(null)
                     const p = await requestNotificationPermission()
@@ -276,6 +278,7 @@ export default function SettingsPage() {
                 <Button
                   size="sm"
                   variant="outline"
+                  className="min-h-11"
                   disabled={notifPermission !== "granted"}
                   onClick={async () => {
                     const ok = await showLocalNotification("CampBridge", "This is a local test notification.")
@@ -303,6 +306,7 @@ export default function SettingsPage() {
               <Button
                 size="sm"
                 variant="outline"
+                className="min-h-11"
                 disabled={revokeAllMutation.isPending}
                 onClick={() => {
                   if (!window.confirm("Revoke sessions for all users, including your current session? Everyone will need to log in again.")) return
@@ -344,6 +348,7 @@ export default function SettingsPage() {
                         <Button
                           size="sm"
                           variant="outline"
+                          className="min-h-11"
                           disabled={!dirty || roleMutation.isPending}
                           onClick={() => roleMutation.mutate({ id: u.id, role: value })}
                         >
@@ -355,6 +360,7 @@ export default function SettingsPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        className="min-h-11"
                         disabled={disableMutation.isPending || (isSelf && !u.isDisabled)}
                         onClick={() => {
                           if (!u.isDisabled && !window.confirm(`Disable ${u.name}? They will be signed out and blocked from login.`)) return
@@ -363,12 +369,13 @@ export default function SettingsPage() {
                       >
                         {u.isDisabled ? "Enable" : "Disable"}
                       </Button>
-                      <Button size="sm" variant="outline" disabled={resetPasswordMutation.isPending} onClick={() => void handleAdminResetPassword(u)}>
+                      <Button size="sm" variant="outline" className="min-h-11" disabled={resetPasswordMutation.isPending} onClick={() => void handleAdminResetPassword(u)}>
                         Set temp password
                       </Button>
                       <Button
                         size="sm"
                         variant="outline"
+                        className="min-h-11"
                         disabled={revokeSessionsMutation.isPending}
                         onClick={() => {
                           const message = isSelf
@@ -415,7 +422,7 @@ export default function SettingsPage() {
                   <p className="text-xs text-muted-foreground">
                     Actor: {entry.actorName ?? entry.actorEmail ?? entry.actorUserId ?? "system"} · Target: {entry.targetType}{entry.targetId ? ` (${entry.targetId.slice(0, 8)}…)` : ""}
                   </p>
-                  {entry.details ? <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 text-[11px] text-muted-foreground">{JSON.stringify(entry.details)}</pre> : null}
+                  {entry.details ? <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 text-xs text-muted-foreground">{JSON.stringify(entry.details)}</pre> : null}
                 </li>
               ))}
             </ul>

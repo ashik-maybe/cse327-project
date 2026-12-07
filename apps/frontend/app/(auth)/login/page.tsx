@@ -68,6 +68,7 @@ export default function LoginPage() {
 
   return (
     <Card>
+      <h1 className="sr-only">{t("auth.login_title")}</h1>
       <CardHeader>
         <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-primary/10">
           <FirstAid className="size-5 text-primary" aria-hidden />
@@ -174,7 +175,7 @@ export default function LoginPage() {
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
           {t("auth.no_account")}{" "}
-          <Link href="/register" className="font-medium text-primary underline-offset-4 hover:underline">
+          <Link href="/register" className="rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             {t("auth.create_one")}
           </Link>
         </p>

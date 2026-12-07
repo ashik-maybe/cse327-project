@@ -24,7 +24,7 @@ export function StatusBadge({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium",
         STATUS_STYLES[status] ?? STATUS_STYLES.new
       )}
     >
@@ -40,7 +40,7 @@ export function UrgencyBadge({ urgency }: { urgency: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium",
         URGENCY_STYLES[urgency] ?? URGENCY_STYLES.low
       )}
     >
@@ -53,5 +53,5 @@ export function CategoryLabel({ category }: { category: string }) {
   const { t } = useI18n()
   const key = `category.${category}` as MessageKey
   const label = category === "wash" ? t("category.wash") : (["shelter","protection","food","health","other"].includes(category) ? t(key) : category.charAt(0).toUpperCase() + category.slice(1))
-  return <span className="text-xs font-medium text-muted-foreground">{label}</span>
+  return <span className="whitespace-nowrap text-xs font-medium text-muted-foreground">{label}</span>
 }

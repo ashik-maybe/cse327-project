@@ -69,7 +69,7 @@ export function MobileNav() {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium",
+                  "flex min-h-14 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/30",
                   active ? "text-primary" : "text-muted-foreground"
                 )}
               >

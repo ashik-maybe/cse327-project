@@ -423,7 +423,7 @@ export default function CaseDetailPage() {
               <Field label={t("cases_new.next_contact_due")}>
                 <span className="inline-flex flex-wrap items-center gap-2">
                   <span>{item.nextContactAt ? formatDateTime(item.nextContactAt, locale) : t("cases_detail.not_set")}</span>
-                  {overdue ? <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">{t("cases_detail.overdue")}</span> : null}
+                  {overdue ? <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">{t("cases_detail.overdue")}</span> : null}
                 </span>
               </Field>
               <Field label={t("cases_detail.last_contacted")}>{item.lastContactedAt ? formatDateTime(item.lastContactedAt, locale) : t("cases_detail.not_set")}</Field>
@@ -505,6 +505,7 @@ export default function CaseDetailPage() {
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="min-h-11"
                   disabled={nextContactMutation.isPending || !nextContactDirty}
                   onClick={() => nextContactMutation.mutate(fromDateTimeLocalValue(nextContactValue))}
                 >
@@ -514,6 +515,7 @@ export default function CaseDetailPage() {
                   type="button"
                   size="sm"
                   variant="ghost"
+                  className="min-h-11"
                   disabled={nextContactMutation.isPending || (!item.nextContactAt && !nextContactValue)}
                   onClick={() => {
                     setNextContactDraft("")
@@ -591,6 +593,7 @@ export default function CaseDetailPage() {
               type="button"
               variant="outline"
               size="sm"
+              className="min-h-11"
               onClick={() => attachmentInputRef.current?.click()}
               disabled={uploadAttachmentsMutation.isPending}
             >
@@ -675,6 +678,7 @@ export default function CaseDetailPage() {
                 type="button"
                 variant="outline"
                 size="sm"
+                className="min-h-11"
                 disabled={followUpMutation.isPending}
                 onClick={() => followUpMutation.mutate({ summary: item.summary, category: item.category })}
               >
@@ -698,6 +702,7 @@ export default function CaseDetailPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
+                    className="min-h-11"
                     onClick={() => {
                       const suggestion = followUpMutation.data?.suggestion
                       if (!suggestion) return
@@ -732,7 +737,7 @@ export default function CaseDetailPage() {
               </p>
             ) : null}
             <div className="flex justify-end">
-              <Button type="submit" size="sm" disabled={!note.trim() || addNote.isPending}>
+              <Button type="submit" size="sm" className="min-h-11" disabled={!note.trim() || addNote.isPending}>
                 <PaperPlaneTilt data-icon="inline-start" aria-hidden />
                 {addNote.isPending ? t("cases_detail.adding") : t("cases_detail.add_note")}
               </Button>

@@ -186,7 +186,7 @@ export default function DashboardPage() {
               <li key={item.id}>
                 <Link
                   href={`/cases/${item.id}`}
-                  className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3 transition-colors hover:bg-muted/50"
+                  className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="truncate font-medium">{item.summary}</p>

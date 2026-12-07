@@ -123,6 +123,9 @@ export default function CasesPage() {
             <span
               className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
               title={t("cases.pending_title")}
+              aria-label={`${pendingCount} ${t("cases.pending")}. ${t("cases.pending_title")}`}
+              role="status"
+              aria-atomic="true"
             >
               {pendingCount} {t("cases.pending")}
             </span>

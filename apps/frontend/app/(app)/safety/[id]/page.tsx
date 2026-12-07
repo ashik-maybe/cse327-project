@@ -253,6 +253,7 @@ export default function SafetyDetailPage() {
                   type="button"
                   className="inline-flex min-h-11 items-center gap-2 text-left text-sm"
                   disabled={!isLead}
+                  aria-pressed={item.done}
                   onClick={() => {
                     const next = checklist.map((c, i) => i === index ? { ...c, done: !c.done } : c)
                     setChecklistDraft(next)
@@ -260,6 +261,7 @@ export default function SafetyDetailPage() {
                 >
                   {item.done ? <CheckCircle className="size-4 text-primary" aria-hidden /> : <Circle className="size-4 text-muted-foreground" aria-hidden />}
                   <span className={item.done ? "text-muted-foreground line-through" : ""}>{item.label}</span>
+                  <span className="sr-only">({item.done ? t("common.yes") : t("common.no")})</span>
                 </button>
                 {isLead ? (
                   <Button type="button" variant="ghost" size="sm" className="ml-auto min-h-11 min-w-11" aria-label={`${t("safety_detail.remove")} ${item.label}`} onClick={() => setChecklistDraft(checklist.filter((_, i) => i !== index))}>

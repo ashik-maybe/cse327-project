@@ -229,6 +229,7 @@ export default function MapPage() {
               <Button
                 key={filter.key}
                 size="sm"
+                className="min-h-11"
                 variant={active ? "default" : "outline"}
                 aria-pressed={active}
                 onClick={() => {
@@ -252,7 +253,7 @@ export default function MapPage() {
             <Button
               variant={sortNearMe ? "default" : "outline"}
               size="sm"
-              className="min-h-9"
+              className="min-h-11"
               onClick={requestLocation}
               disabled={geoLoading}
             >
@@ -260,7 +261,7 @@ export default function MapPage() {
               {geoLoading ? "Locating…" : "Near me"}
             </Button>
             {sortNearMe && userLocation ? (
-              <Button variant="ghost" size="sm" className="min-h-9" onClick={() => setSortNearMe(false)}>
+              <Button variant="ghost" size="sm" className="min-h-11" onClick={() => setSortNearMe(false)}>
                 Clear sort
               </Button>
             ) : null}
@@ -268,7 +269,7 @@ export default function MapPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="min-h-9"
+                className="min-h-11"
                 onClick={() => {
                   setCategory("all")
                 }}
@@ -344,7 +345,7 @@ export default function MapPage() {
                   {typeof distanceById[selectedPoint.id] === "number" ? ` · ${formatDistanceKm(distanceById[selectedPoint.id])} away` : ""}
                 </p>
               </div>
-              <Button variant="ghost" size="sm" className="min-h-9" onClick={() => selectPoint(null)}>
+              <Button variant="ghost" size="sm" className="min-h-11" onClick={() => selectPoint(null)}>
                 <X data-icon="inline-start" aria-hidden />
                 Close
               </Button>
@@ -358,7 +359,7 @@ export default function MapPage() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
-                  className="min-h-9"
+                  className="min-h-11"
                   render={<a href={directionsUrl(selectedPoint)} target="_blank" rel="noreferrer" />}
                 >
                   Google Maps
@@ -367,7 +368,7 @@ export default function MapPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="min-h-9"
+                  className="min-h-11"
                   render={<a href={appleMapsDirectionsUrl(selectedPoint)} target="_blank" rel="noreferrer" />}
                 >
                   Apple Maps
@@ -376,13 +377,13 @@ export default function MapPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="min-h-9"
+                  className="min-h-11"
                   render={<a href={osmDirectionsUrl(selectedPoint)} target="_blank" rel="noreferrer" />}
                 >
                   OpenStreetMap
                   <ArrowSquareOut data-icon="inline-end" aria-hidden />
                 </Button>
-                <Button variant="outline" size="sm" className="min-h-9" onClick={() => void copyCoordinates(selectedPoint)}>
+                <Button variant="outline" size="sm" className="min-h-11" onClick={() => void copyCoordinates(selectedPoint)}>
                   <Copy data-icon="inline-start" aria-hidden />
                   {copyState === "copied" ? "Copied coords" : copyState === "failed" ? "Copy failed" : "Copy coordinates"}
                 </Button>
@@ -473,14 +474,14 @@ export default function MapPage() {
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
-                          className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
+                          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                           onClick={() => selectPoint(point.id)}
                         >
                           <NavigationArrow className="size-4" aria-hidden />
                           {selected ? "Selected" : "Navigate"}
                         </button>
                         <a
-                          className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                           href={directionsUrl(point)}
                           target="_blank"
                           rel="noreferrer"

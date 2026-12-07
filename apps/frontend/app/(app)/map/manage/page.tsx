@@ -312,7 +312,7 @@ export default function ManageMapPage() {
               </p>
             ) : null}
             {formSuccess ? (
-              <p className="text-sm text-green-700 sm:col-span-2" role="status" aria-live="polite">
+              <p className="text-sm text-green-700 dark:text-green-300 sm:col-span-2" role="status" aria-live="polite">
                 {formSuccess}
               </p>
             ) : null}
