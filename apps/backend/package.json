@@ -4,7 +4,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "test:integration": "bun test tests",
+    "test:integration": "bun test --max-concurrency=1 tests",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "db:migrate": "bun src/db/migrate.ts",
     "db:seed": "bun run src/db/seed.ts",

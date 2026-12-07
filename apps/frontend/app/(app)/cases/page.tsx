@@ -52,7 +52,7 @@ function CaseRow({ item, now }: { item: CaseRecord; now: number }) {
                 </span>
               ) : null}
               {item.createdAt ? <span className="text-xs text-muted-foreground">{formatDate(item.createdAt, locale)}</span> : null}
-              {overdue ? <span className="text-xs font-medium text-amber-700 dark:text-amber-300">{t("cases.overdue_contact")}</span> : null}
+              {overdue ? <span className="text-xs font-medium text-warning">{t("cases.overdue_contact")}</span> : null}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -183,7 +183,7 @@ export default function CasesPage() {
         <div className="flex flex-wrap items-center gap-2">
           {pendingCount > 0 ? (
             <span
-              className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+              className="inline-flex items-center rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning"
               title={t("cases.pending_title")}
               aria-label={`${pendingCount} ${t("cases.pending")}. ${t("cases.pending_title")}`}
               role="status"
@@ -277,7 +277,7 @@ export default function CasesPage() {
           }}
         >
           <SelectTrigger className="w-full sm:w-36" aria-label={t("cases.filter_status")}>
-            <SelectValue placeholder="Status" />
+            <SelectValue placeholder={t("cases.filter_status")} />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("cases.all_statuses")}</SelectItem>
@@ -296,7 +296,7 @@ export default function CasesPage() {
           }}
         >
           <SelectTrigger className="w-full sm:w-36" aria-label={t("cases.filter_urgency")}>
-            <SelectValue placeholder="Urgency" />
+            <SelectValue placeholder={t("cases.filter_urgency")} />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("cases.all_urgency")}</SelectItem>
@@ -315,7 +315,7 @@ export default function CasesPage() {
           }}
         >
           <SelectTrigger className="w-full sm:w-36" aria-label={t("cases.filter_category")}>
-            <SelectValue placeholder="Category" />
+            <SelectValue placeholder={t("cases.filter_category")} />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("cases.all_categories")}</SelectItem>
@@ -388,7 +388,6 @@ export default function CasesPage() {
           <p className="text-sm text-muted-foreground">
             {t("cases.total")
               .replace("{count}", new Intl.NumberFormat(intlLocale(locale)).format(total))
-              .replace("{plural}", total === 1 ? "" : "s")
               .replace("{page}", new Intl.NumberFormat(intlLocale(locale)).format(page))
               .replace("{pages}", new Intl.NumberFormat(intlLocale(locale)).format(totalPages))}
           </p>

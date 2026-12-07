@@ -59,6 +59,12 @@ export const env = {
   facebookApiVersion: (process.env.FACEBOOK_API_VERSION ?? "v20.0").trim() || "v20.0",
 };
 
+if (env.trustProxy) {
+  console.warn(
+    "[campbridge] TRUST_PROXY=true: X-Forwarded-For will be trusted for rate-limit keys. Enable this only behind a trusted reverse proxy; a directly exposed API can be spoofed."
+  );
+}
+
 const INSECURE_SECRETS = new Set([
   "campbridge-development-secret",
   "change_this_in_production",

@@ -44,6 +44,11 @@ Optional backend env: `SESSION_TTL_HOURS` sets session lifetime in hours
 `X-Forwarded-For` (`false` by default; set `true` only behind a trusted reverse
 proxy).
 
+> **Warning:** with `TRUST_PROXY=true` the API uses `X-Forwarded-For` to key
+> rate limits. Enable it only when the app sits behind a trusted reverse proxy
+> that overwrites that header; if the API is directly exposed, clients can
+> spoof `X-Forwarded-For` to bypass rate limiting.
+
 Demo users/data are seeded manually and only when `SEED_DEMO=1` (for example:
 `podman compose -f podman-compose.yml exec -e SEED_DEMO=1 api bun run db:seed`).
 The demo login shortcuts require `NEXT_PUBLIC_DEMO_LOGIN=true` at build time

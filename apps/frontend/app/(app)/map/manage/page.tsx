@@ -92,7 +92,7 @@ export default function ManageMapPage() {
 
   const useCurrentLocation = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeoError("Geolocation is not available in this browser.")
+      setGeoError(t("map_manage.geo_unavailable"))
       return
     }
     setGeoError(null)
@@ -103,7 +103,7 @@ export default function ManageMapPage() {
         setGeoLoading(false)
       },
       (err) => {
-        setGeoError(err.code === err.PERMISSION_DENIED ? "Location permission was denied." : "Could not get current location.")
+        setGeoError(err.code === err.PERMISSION_DENIED ? t("map_manage.geo_denied") : t("map_manage.geo_failed"))
         setGeoLoading(false)
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
@@ -114,12 +114,12 @@ export default function ManageMapPage() {
     mutationFn: () => {
       const latitude = Number(form.latitude)
       const longitude = Number(form.longitude)
-      if (!form.name.trim()) throw new ApiError("Name is required", "VALIDATION_ERROR", 400)
+      if (!form.name.trim()) throw new ApiError(t("map_manage.err_name_required"), "VALIDATION_ERROR", 400)
       if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
-        throw new ApiError("Latitude must be between -90 and 90", "VALIDATION_ERROR", 400)
+        throw new ApiError(t("map_manage.err_latitude"), "VALIDATION_ERROR", 400)
       }
       if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-        throw new ApiError("Longitude must be between -180 and 180", "VALIDATION_ERROR", 400)
+        throw new ApiError(t("map_manage.err_longitude"), "VALIDATION_ERROR", 400)
       }
       const payload = {
         name: form.name.trim(),
@@ -141,12 +141,12 @@ export default function ManageMapPage() {
       setEditingId(null)
       setForm(EMPTY_FORM)
       setFormError(null)
-      setFormSuccess(wasEditing ? "Service point updated." : "Service point added.")
+      setFormSuccess(wasEditing ? t("map_manage.saved_updated") : t("map_manage.saved_added"))
       invalidate()
     },
     onError: (error) => {
       setFormSuccess(null)
-      setFormError(error instanceof Error ? error.message : "Could not save service point")
+      setFormError(error instanceof Error ? error.message : t("map_manage.err_save"))
     },
   })
 
@@ -162,13 +162,13 @@ export default function ManageMapPage() {
       })
     },
     onSuccess: (_data, point) => {
-      setFormSuccess(point.isActive ? "Service point deactivated." : "Service point reactivated.")
+      setFormSuccess(point.isActive ? t("map_manage.saved_deactivated") : t("map_manage.saved_reactivated"))
       invalidate()
     },
     onError: (error, point) => {
       setToggleErrorById((prev) => ({
         ...prev,
-        [point.id]: error instanceof Error ? error.message : "Could not update service point",
+        [point.id]: error instanceof Error ? error.message : t("map_manage.err_update"),
       }))
     },
     onSettled: () => {
@@ -177,7 +177,7 @@ export default function ManageMapPage() {
   })
 
   if (authLoading) {
-    return <LoadingState label="Loading…" />
+    return <LoadingState label={t("map_manage.loading")} />
   }
 
   if (!isLead) {
@@ -185,9 +185,9 @@ export default function ManageMapPage() {
       <div className="space-y-4">
         <Button variant="ghost" size="sm" render={<Link href="/map" />}>
           <ArrowLeft data-icon="inline-start" aria-hidden />
-          Back to map
+          {t("map_manage.back_to_map")}
         </Button>
-        <ErrorState title="Leads only" description="Team leads manage service points." />
+        <ErrorState title={t("map_manage.leads_only")} description={t("map_manage.leads_only_desc")} />
       </div>
     )
   }
@@ -197,15 +197,15 @@ export default function ManageMapPage() {
       <div>
         <Button variant="ghost" size="sm" className="-ml-2 mb-2" render={<Link href="/map" />}>
           <ArrowLeft data-icon="inline-start" aria-hidden />
-          Back to map
+          {t("map_manage.back_to_map")}
         </Button>
-        <h1 className="text-2xl font-semibold tracking-tight">Manage service points</h1>
-        <p className="text-sm text-muted-foreground">Add, edit, deactivate, or restore referral points.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("map_manage.title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("map_manage.subtitle")}</p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{editingId ? "Edit service point" : "Add service point"}</CardTitle>
+          <CardTitle className="text-base">{editingId ? t("map_manage.edit_point") : t("map_manage.add_point_title")}</CardTitle>
         </CardHeader>
         <CardContent>
           <form
@@ -216,11 +216,11 @@ export default function ManageMapPage() {
             }}
           >
             <div className="space-y-1">
-              <Label htmlFor="name">Name</Label>
+              <Label htmlFor="name">{t("map_manage.name")}</Label>
               <Input id="name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="category">Category</Label>
+              <Label htmlFor="category">{t("map_manage.category")}</Label>
               <Select value={form.category} onValueChange={(value) => value && setForm({ ...form, category: value as ServiceCategory })}>
                 <SelectTrigger id="category" className="w-full">
                   <SelectValue />
@@ -235,11 +235,11 @@ export default function ManageMapPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="area">Area</Label>
+              <Label htmlFor="area">{t("map_manage.area")}</Label>
               <Input id="area" value={form.area} onChange={(event) => setForm({ ...form, area: event.target.value })} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="openingHours">Opening hours</Label>
+              <Label htmlFor="openingHours">{t("map_manage.opening_hours")}</Label>
               <Input
                 id="openingHours"
                 value={form.openingHours}
@@ -249,16 +249,16 @@ export default function ManageMapPage() {
             </div>
             <div className="space-y-1 sm:col-span-2">
               <div className="flex items-center justify-between gap-2">
-                <Label>Coordinates</Label>
+                <Label>{t("map_manage.coordinates")}</Label>
                 <Button type="button" variant="outline" size="xs" onClick={useCurrentLocation} disabled={geoLoading}>
                   <Crosshair data-icon="inline-start" aria-hidden />
-                  {geoLoading ? "Locating…" : "Use GPS"}
+                  {geoLoading ? t("map_manage.locating") : t("map_manage.use_gps")}
                 </Button>
               </div>
               {geoError ? <p className="text-xs text-destructive">{geoError}</p> : null}
             </div>
             <div className="space-y-1">
-              <Label htmlFor="latitude">Latitude</Label>
+              <Label htmlFor="latitude">{t("map_manage.latitude")}</Label>
               <Input
                 id="latitude"
                 type="number"
@@ -271,7 +271,7 @@ export default function ManageMapPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="longitude">Longitude</Label>
+              <Label htmlFor="longitude">{t("map_manage.longitude")}</Label>
               <Input
                 id="longitude"
                 type="number"
@@ -284,7 +284,7 @@ export default function ManageMapPage() {
               />
             </div>
             <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="contactNote">Contact note</Label>
+              <Label htmlFor="contactNote">{t("map_manage.contact_note")}</Label>
               <Textarea
                 id="contactNote"
                 rows={2}
@@ -293,7 +293,7 @@ export default function ManageMapPage() {
               />
             </div>
             <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="description">Description</Label>
+              <Label htmlFor="description">{t("map_manage.description")}</Label>
               <Textarea
                 id="description"
                 rows={2}
@@ -303,14 +303,14 @@ export default function ManageMapPage() {
             </div>
             {editingId ? (
               <div className="space-y-1">
-                <Label htmlFor="active">Status</Label>
+                <Label htmlFor="active">{t("map_manage.status")}</Label>
                 <Select value={form.active} onValueChange={(value) => value && setForm({ ...form, active: value })}>
                   <SelectTrigger id="active" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
+                    <SelectItem value="active">{t("map_manage.active")}</SelectItem>
+                    <SelectItem value="inactive">{t("map_manage.inactive")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -321,14 +321,14 @@ export default function ManageMapPage() {
               </p>
             ) : null}
             {formSuccess ? (
-              <p className="text-sm text-green-700 dark:text-green-300 sm:col-span-2" role="status" aria-live="polite">
+              <p className="text-sm text-success sm:col-span-2" role="status" aria-live="polite">
                 {formSuccess}
               </p>
             ) : null}
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button type="submit" disabled={saveMutation.isPending} onClick={() => setFormSuccess(null)}>
                 {editingId ? <FloppyDisk data-icon="inline-start" aria-hidden /> : <Plus data-icon="inline-start" aria-hidden />}
-                {saveMutation.isPending ? "Saving…" : editingId ? "Save changes" : "Add point"}
+                {saveMutation.isPending ? t("map_manage.saving") : editingId ? t("map_manage.save_changes") : t("map_manage.add_point")}
               </Button>
               {editingId ? (
                 <Button
@@ -342,7 +342,7 @@ export default function ManageMapPage() {
                   }}
                 >
                   <X data-icon="inline-start" aria-hidden />
-                  Cancel
+                  {t("map_manage.cancel")}
                 </Button>
               ) : null}
             </div>
@@ -350,10 +350,10 @@ export default function ManageMapPage() {
         </CardContent>
       </Card>
 
-      {query.isLoading ? <LoadingState label="Loading service points…" /> : null}
-      {query.isError ? <ErrorState title="Could not load service points" description="Try again in a moment." /> : null}
+      {query.isLoading ? <LoadingState label={t("map_manage.loading_points")} /> : null}
+      {query.isError ? <ErrorState title={t("map_manage.load_error_title")} description={t("map_manage.load_error_desc")} /> : null}
       {query.data && query.data.length === 0 ? (
-        <EmptyState title="No service points" description="Add the first point above." />
+        <EmptyState title={t("map_manage.none_title")} description={t("map_manage.none_desc")} />
       ) : null}
 
       {query.data && query.data.length > 0 ? (
@@ -367,7 +367,7 @@ export default function ManageMapPage() {
                     <p className="text-sm text-muted-foreground">{categoryLabel(point.category, locale)}</p>
                   </div>
                   <span className="rounded-full border px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                    {point.isActive ? "Active" : "Inactive"}
+                    {point.isActive ? t("map_manage.active") : t("map_manage.inactive")}
                   </span>
                 </div>
                 {point.area ? <p className="text-sm">{point.area}</p> : null}
@@ -386,7 +386,7 @@ export default function ManageMapPage() {
                     }}
                   >
                     <PencilSimple data-icon="inline-start" aria-hidden />
-                    Edit
+                    {t("map_manage.edit")}
                   </Button>
                   <Button
                     size="sm"
@@ -402,11 +402,11 @@ export default function ManageMapPage() {
                   >
                     {togglingId === point.id
                       ? point.isActive
-                        ? "Deactivating…"
-                        : "Reactivating…"
+                        ? t("map_manage.deactivating")
+                        : t("map_manage.reactivating")
                       : point.isActive
-                        ? "Deactivate"
-                        : "Reactivate"}
+                        ? t("map_manage.deactivate")
+                        : t("map_manage.reactivate")}
                   </Button>
                 </div>
                 {toggleErrorById[point.id] ? (

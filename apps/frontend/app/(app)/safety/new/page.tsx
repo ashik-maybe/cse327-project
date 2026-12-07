@@ -200,7 +200,7 @@ export default function NewSafetyReportPage() {
               </label>
               {consentError ? <p className="text-xs text-destructive" role="alert">{consentError}</p> : null}
               <p className="text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">Privacy:</span> {t("safety.privacy_note")}
+                <span className="font-medium text-foreground">{t("safety.privacy_label")}</span> {t("safety.privacy_note")}
               </p>
             </div>
             <div className="space-y-1.5">

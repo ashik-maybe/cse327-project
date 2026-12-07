@@ -26,16 +26,21 @@ import { useI18n } from "@/lib/i18n"
 import { servicePointsApi, type ServicePointRecord } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
+function MapLoading() {
+  const { t } = useI18n()
+  return (
+    <div className="flex h-full items-center justify-center">
+      <LoadingState label={t("map.loading")} />
+    </div>
+  )
+}
+
 const ServiceMap = dynamic(() => import("@/components/map/service-map"), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-full items-center justify-center">
-      <LoadingState label="Loading map…" />
-    </div>
-  ),
+  loading: () => <MapLoading />,
 })
 
-const CATEGORY_FILTERS = [{ key: "all", label: "All points" }, ...Object.entries(SERVICE_CATEGORY_META).map(([key, meta]) => ({ key, label: meta.label }))]
+const CATEGORY_FILTERS = [{ key: "all", label: "map.all_points" }, ...Object.entries(SERVICE_CATEGORY_META).map(([key, meta]) => ({ key, label: meta.label }))]
 const CACHE_KEY = "campbridge.service-points.cache.v1"
 
 type CachePayload = { savedAt: string; points: ServicePointRecord[] }
@@ -66,7 +71,7 @@ function writeCache(category: string, points: ServicePointRecord[]) {
 
 export default function MapPage() {
   const { user } = useAuth()
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -199,7 +204,7 @@ export default function MapPage() {
 
   const requestLocation = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeoError("Geolocation is not available in this browser.")
+      setGeoError(t("map.geo_unavailable"))
       return
     }
     setGeoError(null)
@@ -211,7 +216,7 @@ export default function MapPage() {
         setGeoLoading(false)
       },
       (err) => {
-        setGeoError(err.code === err.PERMISSION_DENIED ? "Location permission was denied." : "Could not get current location.")
+        setGeoError(err.code === err.PERMISSION_DENIED ? t("map.geo_denied") : t("map.geo_failed"))
         setGeoLoading(false)
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
@@ -222,41 +227,40 @@ export default function MapPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Service map</h1>
-          <p className="text-sm text-muted-foreground">Find active service points for referrals.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("map.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("map.subtitle")}</p>
         </div>
         {isLead ? (
           <Button variant="outline" size="sm" render={<Link href="/map/manage" />}>
             <SlidersHorizontal data-icon="inline-start" aria-hidden />
-            Manage points
+            {t("map.manage_points")}
           </Button>
         ) : null}
       </div>
 
       {!isOnline ? (
-        <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning dark:text-warning">
           <WifiSlash className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>
-            You are offline. Saved service-point data may be shown, but map tiles may be unavailable unless they were
-            viewed before and cached on this device.
-            {savedAtLabel ? ` Last saved: ${savedAtLabel}.` : ""}
+            {t("map.offline_banner")}
+            {savedAtLabel ? ` ${t("map.last_saved").replace("{date}", savedAtLabel)}` : ""}
           </p>
         </div>
       ) : null}
 
       {usingCache ? (
-        <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-          Showing saved service-point data{savedAtLabel ? ` (last saved ${savedAtLabel})` : ""}. Live refresh failed.
-          {!isOnline ? " Map tiles may be missing unless previously cached." : ""}
+        <div className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning dark:text-warning">
+          {t("map.cached_banner").replace("{savedAt}", savedAtLabel ? ` (${t("map.last_saved").replace("{date}", savedAtLabel).replace(/\.$/, "")})` : "")}
+          {!isOnline ? t("map.cached_tiles_note") : ""}
         </div>
       ) : null}
 
       {!usingCache && savedAtLabel ? (
-        <p className="text-xs text-muted-foreground">Last saved service-point data: {savedAtLabel}</p>
+        <p className="text-xs text-muted-foreground">{t("map.last_saved_inline").replace("{date}", savedAtLabel)}</p>
       ) : null}
 
       <div className="space-y-2">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by service category">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("map.filter_aria")}>
           {CATEGORY_FILTERS.map((filter) => {
             const active = category === filter.key
             return (
@@ -270,7 +274,10 @@ export default function MapPage() {
                   setCategory(filter.key)
                 }}
               >
-                {filter.key === "all" ? filter.label : categoryLabel(filter.key, locale)}
+                {filter.key !== "all" ? (
+                  <span aria-hidden="true" className="inline-block size-2.5 rounded-full" style={{ backgroundColor: categoryColor(filter.key) }} />
+                ) : null}
+                {filter.key === "all" ? t("map.all_points") : categoryLabel(filter.key, locale)}
               </Button>
             )
           })}
@@ -280,9 +287,9 @@ export default function MapPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name or area"
+            placeholder={t("map.search_placeholder")}
             className="w-full sm:max-w-xs"
-            aria-label="Search service points"
+            aria-label={t("map.search_aria")}
           />
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -293,11 +300,11 @@ export default function MapPage() {
               disabled={geoLoading}
             >
               <Crosshair data-icon="inline-start" aria-hidden />
-              {geoLoading ? "Locating…" : "Near me"}
+              {geoLoading ? t("map.locating") : t("map.near_me")}
             </Button>
             {sortNearMe && userLocation ? (
               <Button variant="ghost" size="sm" className="min-h-11" onClick={() => setSortNearMe(false)}>
-                Clear sort
+                {t("map.clear_sort")}
               </Button>
             ) : null}
             {category !== "all" ? (
@@ -310,7 +317,7 @@ export default function MapPage() {
                 }}
               >
                 <X data-icon="inline-start" aria-hidden />
-                Clear filter
+                {t("map.clear_filter")}
               </Button>
             ) : null}
           </div>
@@ -318,21 +325,21 @@ export default function MapPage() {
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <span aria-live="polite">
             {typeof visiblePoints?.length === "number"
-              ? `${visiblePoints.length} result${visiblePoints.length === 1 ? "" : "s"}`
-              : "Loading results…"}
+              ? t("map.results_count").replace("{count}", String(visiblePoints.length))
+              : t("map.loading_results")}
           </span>
-          {userLocation ? <span>Sorted by distance when “Near me” is active.</span> : null}
+          {userLocation ? <span>{t("map.sorted_by_distance")}</span> : null}
           {geoError ? <span className="text-destructive">{geoError}</span> : null}
         </div>
       </div>
 
       {query.isError && !usingCache ? (
         <ErrorState
-          title="Could not load service points"
-          description="Check your connection and try again."
+          title={t("map.load_error_title")}
+          description={t("map.load_error_desc")}
           action={
             <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-              Retry
+              {t("action.retry")}
             </Button>
           }
         />
@@ -342,12 +349,12 @@ export default function MapPage() {
         <CardContent className="h-[320px] p-0 sm:h-[420px]">
           {query.isLoading && !points ? (
             <div className="flex h-full items-center justify-center" aria-busy="true">
-              <LoadingState label="Loading service points…" />
+              <LoadingState label={t("map.loading_points")} />
             </div>
           ) : null}
           {query.isError && !usingCache ? (
             <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
-              Map unavailable. Use the list below or retry.
+              {t("map.map_unavailable")}
             </div>
           ) : null}
           {visiblePoints ? (
@@ -367,7 +374,7 @@ export default function MapPage() {
           <CardContent className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Selected point</p>
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("map.selected_point")}</p>
                 <div className="flex items-center gap-2">
                   <MapPin className="size-4 shrink-0" style={{ color: categoryColor(selectedPoint.category) }} aria-hidden />
                   <h2 className="text-base font-semibold">{selectedPoint.name}</h2>
@@ -377,19 +384,19 @@ export default function MapPage() {
                 {selectedPoint.openingHours ? <p className="text-sm text-muted-foreground">{selectedPoint.openingHours}</p> : null}
                 <p className="text-xs text-muted-foreground">
                   {coordinateText(selectedPoint)}
-                  {typeof distanceById[selectedPoint.id] === "number" ? ` · ${formatDistanceKm(distanceById[selectedPoint.id])} away` : ""}
+                  {typeof distanceById[selectedPoint.id] === "number" ? ` · ${formatDistanceKm(distanceById[selectedPoint.id])} ${t("map.away")}` : ""}
                 </p>
               </div>
               <Button variant="ghost" size="sm" className="min-h-11" onClick={() => selectPoint(null)}>
                 <X data-icon="inline-start" aria-hidden />
-                Close
+                {t("map.close")}
               </Button>
             </div>
 
             <div className="space-y-2">
               <p className="flex items-center gap-2 text-sm font-medium">
                 <NavigationArrow className="size-4" aria-hidden />
-                Navigate
+                {t("map.navigate")}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -397,7 +404,7 @@ export default function MapPage() {
                   className="min-h-11"
                   render={<a href={directionsUrl(selectedPoint)} target="_blank" rel="noreferrer" />}
                 >
-                  Google Maps
+                  {t("map.google_maps")}
                   <ArrowSquareOut data-icon="inline-end" aria-hidden />
                 </Button>
                 <Button
@@ -406,7 +413,7 @@ export default function MapPage() {
                   className="min-h-11"
                   render={<a href={appleMapsDirectionsUrl(selectedPoint)} target="_blank" rel="noreferrer" />}
                 >
-                  Apple Maps
+                  {t("map.apple_maps")}
                   <ArrowSquareOut data-icon="inline-end" aria-hidden />
                 </Button>
                 <Button
@@ -415,20 +422,20 @@ export default function MapPage() {
                   className="min-h-11"
                   render={<a href={osmDirectionsUrl(selectedPoint)} target="_blank" rel="noreferrer" />}
                 >
-                  OpenStreetMap
+                  {t("map.openstreetmap")}
                   <ArrowSquareOut data-icon="inline-end" aria-hidden />
                 </Button>
                 <Button variant="outline" size="sm" className="min-h-11" onClick={() => void copyCoordinates(selectedPoint)}>
                   <Copy data-icon="inline-start" aria-hidden />
-                  {copyState === "copied" ? "Copied coords" : copyState === "failed" ? "Copy failed" : "Copy coordinates"}
+                  {copyState === "copied" ? t("map.copied_coords") : copyState === "failed" ? t("map.copy_failed") : t("map.copy_coordinates")}
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground" aria-live="polite">
                 {copyState === "copied"
-                  ? `Copied ${coordinateText(selectedPoint)}`
+                  ? t("map.copied_coords_msg").replace("{coords}", coordinateText(selectedPoint))
                   : copyState === "failed"
-                    ? "Could not copy coordinates. You can copy them from the details above."
-                    : "Choose a directions app or copy coordinates for offline use."}
+                    ? t("map.copy_failed_msg")
+                    : t("map.copy_hint")}
               </p>
             </div>
           </CardContent>
@@ -437,11 +444,11 @@ export default function MapPage() {
 
       {visiblePoints && visiblePoints.length === 0 ? (
         <EmptyState
-          title={search || category !== "all" ? "No points match this view" : "No service points yet"}
+          title={search || category !== "all" ? t("map.no_match_title") : t("map.no_points_title")}
           description={
             search || category !== "all"
-              ? "Try a different search, category, or clear filters."
-              : "Active service points will appear here when they are added."
+              ? t("map.no_match_desc")
+              : t("map.no_points_desc")
           }
           action={
             search || category !== "all" ? (
@@ -454,7 +461,7 @@ export default function MapPage() {
                   selectPoint(null)
                 }}
               >
-                Clear filters
+                {t("map.clear_filters")}
               </Button>
             ) : undefined
           }
@@ -462,9 +469,9 @@ export default function MapPage() {
       ) : null}
 
       {visiblePoints && visiblePoints.length > 0 ? (
-        <section className="space-y-3" aria-label="Service point list">
+        <section className="space-y-3" aria-label={t("map.points_list")}>
           <h2 className="text-lg font-semibold tracking-tight">
-            Points list <span className="text-sm font-normal text-muted-foreground">({visiblePoints.length})</span>
+            {t("map.points_list")} <span className="text-sm font-normal text-muted-foreground">({visiblePoints.length})</span>
           </h2>
           <div className="grid gap-3 md:grid-cols-2">
             {visiblePoints.map((point) => {
@@ -483,7 +490,7 @@ export default function MapPage() {
                       type="button"
                       className="w-full space-y-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       aria-pressed={selected}
-                      aria-label={`Select ${point.name} on map`}
+                      aria-label={t("map.select_on_map").replace("{name}", point.name)}
                       onClick={() => selectPoint(point.id)}
                     >
                       <div className="flex items-start gap-2">
@@ -504,7 +511,7 @@ export default function MapPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <p className="text-xs text-muted-foreground">
                         {coordinateText(point)}
-                        {typeof km === "number" ? ` · ${formatDistanceKm(km)} away` : ""}
+                        {typeof km === "number" ? ` · ${formatDistanceKm(km)} ${t("map.away")}` : ""}
                       </p>
                       <div className="flex items-center gap-3">
                         <button
@@ -513,16 +520,16 @@ export default function MapPage() {
                           onClick={() => selectPoint(point.id)}
                         >
                           <NavigationArrow className="size-4" aria-hidden />
-                          {selected ? "Selected" : "Navigate"}
+                          {selected ? t("map.selected") : t("map.navigate")}
                         </button>
                         <a
                           className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                           href={directionsUrl(point)}
                           target="_blank"
                           rel="noreferrer"
-                          aria-label={`Open directions to ${point.name} in Google Maps`}
+                          aria-label={t("map.open_directions_google").replace("{name}", point.name)}
                         >
-                          Google Maps
+                          {t("map.google_maps")}
                           <ArrowSquareOut className="size-4" aria-hidden />
                         </a>
                       </div>

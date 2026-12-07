@@ -37,7 +37,7 @@ function StatCard({
     tone === "danger"
       ? "text-destructive"
       : tone === "warning"
-        ? "text-amber-600 dark:text-amber-400"
+        ? "text-warning"
         : "text-primary"
 
   const content = (
@@ -95,7 +95,7 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      <section aria-label="Quick actions" className="grid grid-cols-3 gap-2 sm:max-w-xl">
+      <section aria-label={t("dashboard.aria_quick_actions")} className="grid grid-cols-3 gap-2 sm:max-w-xl">
         <Button variant="outline" className="h-auto flex-col gap-1.5 py-3" render={<Link href="/cases/new" />}>
           <Plus className="size-5" aria-hidden />
           <span className="text-xs font-medium">{t("dashboard.new_case")}</span>
@@ -125,7 +125,7 @@ export default function DashboardPage() {
       ) : null}
 
       {data && data.role === "volunteer" ? (
-        <section aria-label="Your numbers" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <section aria-label={t("dashboard.aria_your_numbers")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard label={t("dashboard.high_urgency")} value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
           <StatCard label={t("dashboard.stale_cases")} value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
           <StatCard label={t("dashboard.assigned_to_me")} value={data.assignedToMeCount} icon={UserCircleCheck} href="/cases" />
@@ -134,7 +134,7 @@ export default function DashboardPage() {
       ) : null}
 
       {data && data.role === "team_lead" ? (
-        <section aria-label="Team numbers" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <section aria-label={t("dashboard.aria_team_numbers")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard label={t("dashboard.high_urgency")} value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
           <StatCard label={t("dashboard.stale_cases")} value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
           <StatCard label={t("dashboard.unassigned")} value={data.unassignedCount} icon={UserCircleCheck} href="/cases" />
@@ -150,7 +150,7 @@ export default function DashboardPage() {
         </Card>
       ) : null}
 
-      <section aria-label="Case queue" className="space-y-3">
+      <section aria-label={t("dashboard.aria_case_queue")} className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold tracking-tight">{t("dashboard.case_queue")}</h2>
           <Button variant="ghost" size="sm" render={<Link href="/cases" />}>

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { formatDateTime } from "@/components/states"
+import { StatusBadge, UrgencyBadge } from "@/components/case-badges"
 import { useI18n } from "@/lib/i18n"
 
 const SAFETY_STATUSES = ["new", "acknowledged", "in_progress", "needs_follow_up", "resolved", "safe"] as const
@@ -97,7 +98,10 @@ export default function SafetyPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">{t(`safety.type_${report.incidentType}`)}</p>
-                    <p className="text-sm text-muted-foreground">{t("safety.urgency_label")} {t(`urgency.${report.urgency}`)}</p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <UrgencyBadge urgency={report.urgency} />
+                      <StatusBadge status={report.status} />
+                    </div>
                   </div>
                   <Button size="sm" variant="outline" className="min-h-11" render={<Link href={`/safety/${report.id}`} />}>{t("common.open")}</Button>
                 </div>
@@ -127,9 +131,7 @@ export default function SafetyPage() {
                       <Button size="sm" variant="outline" className="min-h-11" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "needs_follow_up", needsFollowUp: true } })}>{t("safety.needs_follow_up")}</Button>
                     </div>
                   </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">{t("safety.status_label")} {t(`status.${report.status}`)}</p>
-                )}
+                ) : null}
               </CardContent>
             </Card>
           ))}

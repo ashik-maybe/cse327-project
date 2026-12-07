@@ -183,7 +183,7 @@ export default function SettingsPage() {
             {user?.role === "team_lead" ? t("role.team_lead") : t("role.volunteer")}
           </p>
           {user?.mustResetPassword ? (
-            <p className="text-amber-700 dark:text-amber-300">{t("settings.password_reset_notice")}</p>
+            <p className="text-warning">{t("settings.password_reset_notice")}</p>
           ) : null}
         </CardContent>
       </Card>
@@ -324,14 +324,14 @@ export default function SettingsPage() {
                   className="min-h-11"
                   disabled={notifPermission !== "granted"}
                   onClick={async () => {
-                    const ok = await showLocalNotification("CampBridge", "This is a local test notification.")
+                    const ok = await showLocalNotification("CampBridge", t("settings_admin.test_notification_body"))
                     setNotifMessage(ok ? t("settings.notifications_test_sent") : t("settings.notifications_test_failed"))
                   }}
                 >
                   {t("settings.notifications_test")}
                 </Button>
               </div>
-              {notifPermission === "denied" ? <p className="text-xs text-amber-700 dark:text-amber-300">{t("settings.notifications_denied")}</p> : null}
+              {notifPermission === "denied" ? <p className="text-xs text-warning">{t("settings.notifications_denied")}</p> : null}
               {notifMessage ? <p className="text-xs text-muted-foreground" role="status">{notifMessage}</p> : null}
             </>
           )}
@@ -353,12 +353,12 @@ export default function SettingsPage() {
                 disabled={revokeAllMutation.isPending}
                 onClick={() => setConfirmDialog({ type: "revoke-all" })}
               >
-                {revokeAllMutation.isPending ? "Revoking..." : "Revoke all sessions"}
+                {revokeAllMutation.isPending ? t("settings_admin.revoking") : t("settings_admin.revoke_all_sessions")}
               </Button>
             </div>
-            {revokeAllMutation.isError ? <p className="text-sm text-destructive" role="alert">{revokeAllMutation.error instanceof Error ? revokeAllMutation.error.message : "Could not revoke sessions."}</p> : null}
+            {revokeAllMutation.isError ? <p className="text-sm text-destructive" role="alert">{revokeAllMutation.error instanceof Error ? revokeAllMutation.error.message : t("settings_admin.revoke_sessions_error")}</p> : null}
             {usersQuery.isLoading ? <LoadingState label={t("common.loading")} /> : null}
-            {usersQuery.isError ? <ErrorState title="Could not load users" description="Try again." action={<Button size="sm" variant="outline" onClick={() => void usersQuery.refetch()}>Retry</Button>} /> : null}
+            {usersQuery.isError ? <ErrorState title={t("settings_admin.load_users_error")} description={t("common.try_again")} action={<Button size="sm" variant="outline" onClick={() => void usersQuery.refetch()}>{t("action.retry")}</Button>} /> : null}
             <ul className="space-y-2">
               {usersQuery.data?.map((u) => {
                 const value = draftRoles[u.id] ?? u.role
@@ -368,16 +368,16 @@ export default function SettingsPage() {
                   <li key={u.id} className="space-y-3 rounded-md border p-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{u.name}{isSelf ? " (you)" : ""}</p>
+                        <p className="truncate text-sm font-medium">{u.name}{isSelf ? ` (${t("settings_admin.you")})` : ""}</p>
                         <p className="truncate text-xs text-muted-foreground">{u.email}</p>
                         <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
-                          {u.isDisabled ? <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">Disabled</span> : <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300">Active</span>}
-                          {u.mustResetPassword ? <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-300">Reset required</span> : null}
+                          {u.isDisabled ? <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">{t("settings_admin.disabled")}</span> : <span className="rounded bg-success/10 px-1.5 py-0.5 text-success">{t("settings_admin.active")}</span>}
+                          {u.mustResetPassword ? <span className="rounded bg-warning/10 px-1.5 py-0.5 text-warning">{t("settings_admin.reset_required")}</span> : null}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
                         <Select value={value} onValueChange={(v) => v && setDraftRoles((prev) => ({ ...prev, [u.id]: v as ManagedUser["role"] }))}>
-                          <SelectTrigger className="w-36" aria-label={`Role for ${u.name}`}>
+                          <SelectTrigger className="w-36" aria-label={t("settings_admin.role_for").replace("{name}", u.name)}>
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -404,10 +404,10 @@ export default function SettingsPage() {
                         disabled={disableMutation.isPending || (isSelf && !u.isDisabled)}
                         onClick={() => setConfirmDialog({ type: "toggle-disable", user: u })}
                       >
-                        {u.isDisabled ? "Enable" : "Disable"}
+                        {u.isDisabled ? t("settings_admin.enable") : t("settings_admin.disable")}
                       </Button>
                       <Button size="sm" variant="outline" className="min-h-11" disabled={resetPasswordMutation.isPending} onClick={() => openTempPasswordDialog(u)}>
-                        Set temp password
+                        {t("settings_admin.set_temp_password")}
                       </Button>
                       <Button
                         size="sm"
@@ -416,17 +416,17 @@ export default function SettingsPage() {
                         disabled={revokeSessionsMutation.isPending}
                         onClick={() => setConfirmDialog({ type: "revoke-user", user: u })}
                       >
-                        Revoke sessions
+                        {t("settings_admin.revoke_sessions")}
                       </Button>
                     </div>
                   </li>
                 )
               })}
             </ul>
-            {roleMutation.isError ? <p className="text-sm text-destructive" role="alert">{roleMutation.error instanceof Error ? roleMutation.error.message : "Could not update role."}</p> : null}
-            {disableMutation.isError ? <p className="text-sm text-destructive" role="alert">{disableMutation.error instanceof Error ? disableMutation.error.message : "Could not update user status."}</p> : null}
-            {resetPasswordMutation.isError ? <p className="text-sm text-destructive" role="alert">{resetPasswordMutation.error instanceof Error ? resetPasswordMutation.error.message : "Could not reset password."}</p> : null}
-            {revokeSessionsMutation.isError ? <p className="text-sm text-destructive" role="alert">{revokeSessionsMutation.error instanceof Error ? revokeSessionsMutation.error.message : "Could not revoke sessions."}</p> : null}
+            {roleMutation.isError ? <p className="text-sm text-destructive" role="alert">{roleMutation.error instanceof Error ? roleMutation.error.message : t("settings_admin.update_role_error")}</p> : null}
+            {disableMutation.isError ? <p className="text-sm text-destructive" role="alert">{disableMutation.error instanceof Error ? disableMutation.error.message : t("settings_admin.update_status_error")}</p> : null}
+            {resetPasswordMutation.isError ? <p className="text-sm text-destructive" role="alert">{resetPasswordMutation.error instanceof Error ? resetPasswordMutation.error.message : t("settings_admin.reset_password_error")}</p> : null}
+            {revokeSessionsMutation.isError ? <p className="text-sm text-destructive" role="alert">{revokeSessionsMutation.error instanceof Error ? revokeSessionsMutation.error.message : t("settings_admin.revoke_sessions_error")}</p> : null}
           </CardContent>
         </Card>
       ) : null}
@@ -451,7 +451,7 @@ export default function SettingsPage() {
                     <p className="text-xs text-muted-foreground">{formatDate(entry.createdAt, locale)}</p>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Actor: {entry.actorName ?? entry.actorEmail ?? entry.actorUserId ?? "system"} · Target: {entry.targetType}{entry.targetId ? ` (${entry.targetId.slice(0, 8)}…)` : ""}
+                    {t("settings_admin.actor")}: {entry.actorName ?? entry.actorEmail ?? entry.actorUserId ?? t("settings_admin.system")} · {t("settings_admin.target")}: {entry.targetType}{entry.targetId ? ` (${entry.targetId.slice(0, 8)}…)` : ""}
                   </p>
                   {entry.details ? <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 text-xs text-muted-foreground">{JSON.stringify(entry.details)}</pre> : null}
                 </li>
