@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useForm, useWatch } from "react-hook-form"
@@ -11,6 +11,7 @@ import { createSafetySchema } from "@campbridge/shared"
 import { ArrowLeft, Eraser } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { ErrorSummary } from "@/components/error-summary"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -31,10 +32,22 @@ export default function NewSafetyReportPage() {
   })
   const incidentType = useWatch({ control: form.control, name: "incidentType" })
   const urgency = useWatch({ control: form.control, name: "urgency" })
+  const anonymizedDescription = useWatch({ control: form.control, name: "anonymizedDescription" }) ?? ""
   const [sourceText, setSourceText] = useState("")
   const [redactionCount, setRedactionCount] = useState<number | null>(null)
   const [anonymizeProvider, setAnonymizeProvider] = useState<string | null>(null)
   const [consentError, setConsentError] = useState<string | null>(null)
+  const [submitAttempt, setSubmitAttempt] = useState(0)
+  const isDirty = sourceText.trim().length > 0 || anonymizedDescription.trim().length > 0
+
+  useEffect(() => {
+    if (!isDirty) return
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+    }
+    window.addEventListener("beforeunload", handler)
+    return () => window.removeEventListener("beforeunload", handler)
+  }, [isDirty])
 
   const anonymize = useMutation({
     mutationFn: (text: string) => aiApi.anonymize(text),
@@ -60,6 +73,18 @@ export default function NewSafetyReportPage() {
   })
   const error = create.error instanceof ApiError ? create.error.message : create.error ? t("safety.save_error") : null
 
+  const safetyErrors = form.formState.errors
+  const safetyErrorItems: Array<{ id: string; message: string }> = []
+  if (safetyErrors.anonymizedDescription) {
+    safetyErrorItems.push({ id: "anonymizedDescription", message: String(safetyErrors.anonymizedDescription.message ?? "Description is required") })
+  }
+  if (safetyErrors.originalDescription) {
+    safetyErrorItems.push({ id: "sourceText", message: String(safetyErrors.originalDescription.message ?? "Original note is required") })
+  }
+  if (consentError && !safetyErrors.originalDescription) {
+    safetyErrorItems.push({ id: "sourceText", message: consentError })
+  }
+
   const handleSubmit = (values: Values) => {
     setConsentError(null)
     if (values.storeOriginal && !sourceText.trim()) {
@@ -77,17 +102,44 @@ export default function NewSafetyReportPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <Button variant="ghost" size="sm" className="-ml-2" render={<Link href="/safety" />}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ml-2"
+        render={<Link href="/safety" />}
+        onClick={(e) => {
+          if (isDirty && !window.confirm(t("safety.unsaved_confirm"))) {
+            e.preventDefault()
+          }
+        }}
+      >
         <ArrowLeft data-icon="inline-start" aria-hidden /> {t("safety.back_to_safety")}
       </Button>
       <Card>
         <CardHeader><CardTitle>{t("safety.new_report")}</CardTitle></CardHeader>
         <CardContent>
-          <form className="space-y-4" onSubmit={form.handleSubmit(handleSubmit)} noValidate>
+          <form
+            className="space-y-4"
+            onSubmit={form.handleSubmit(
+              (values) => {
+                setSubmitAttempt((n) => n + 1)
+                handleSubmit(values)
+              },
+              () => {
+                setSubmitAttempt((n) => n + 1)
+              },
+            )}
+            noValidate
+          >
+            <ErrorSummary
+              title={t("form.error_summary_title")}
+              errors={safetyErrorItems}
+              focusKey={submitAttempt}
+            />
             <div className="space-y-1.5">
-              <Label htmlFor="incidentType">{t("safety.incident_type")}</Label>
+              <Label htmlFor="incidentType">{t("safety.incident_type")} <span aria-hidden="true" className="text-destructive">*</span></Label>
               <Select value={incidentType} onValueChange={(value) => { if (value) form.setValue("incidentType", value as Values["incidentType"], { shouldValidate: true }) }}>
-                <SelectTrigger id="incidentType"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="incidentType" aria-required="true"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="threat">{t("safety.type_threat")}</SelectItem>
                   <SelectItem value="harassment">{t("safety.type_harassment")}</SelectItem>
@@ -96,9 +148,9 @@ export default function NewSafetyReportPage() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="urgency">{t("safety.urgency_label")}</Label>
+              <Label htmlFor="urgency">{t("safety.urgency_label")} <span aria-hidden="true" className="text-destructive">*</span></Label>
               <Select value={urgency} onValueChange={(value) => { if (value) form.setValue("urgency", value as Values["urgency"], { shouldValidate: true }) }}>
-                <SelectTrigger id="urgency"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="urgency" aria-required="true"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="low">{t("urgency.low")}</SelectItem>
                   <SelectItem value="medium">{t("urgency.medium")}</SelectItem>
@@ -152,10 +204,11 @@ export default function NewSafetyReportPage() {
               </p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="anonymizedDescription">{t("safety.anonymized_description")}</Label>
+              <Label htmlFor="anonymizedDescription">{t("safety.anonymized_description")} <span aria-hidden="true" className="text-destructive">*</span></Label>
               <Textarea
                 id="anonymizedDescription"
                 rows={6}
+                aria-required="true"
                 aria-invalid={Boolean(form.formState.errors.anonymizedDescription)}
                 aria-describedby={form.formState.errors.anonymizedDescription ? "anonymizedDescription-error" : undefined}
                 {...form.register("anonymizedDescription")}

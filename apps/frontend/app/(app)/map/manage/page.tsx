@@ -2,6 +2,14 @@
 
 import Link from "next/link"
 import { useState } from "react"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Crosshair, FloppyDisk, PencilSimple, Plus, X } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
@@ -59,7 +67,7 @@ function toForm(point: ServicePointRecord): PointForm {
 
 export default function ManageMapPage() {
   const { user, isLoading: authLoading } = useAuth()
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const isLead = user?.role === "team_lead"
   const queryClient = useQueryClient()
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -70,6 +78,7 @@ export default function ManageMapPage() {
   const [toggleErrorById, setToggleErrorById] = useState<Record<string, string>>({})
   const [geoError, setGeoError] = useState<string | null>(null)
   const [geoLoading, setGeoLoading] = useState(false)
+  const [confirmDeactivate, setConfirmDeactivate] = useState<ServicePointRecord | null>(null)
 
   const query = useQuery({
     queryKey: ["service-points", "manage"],
@@ -385,8 +394,8 @@ export default function ManageMapPage() {
                     disabled={togglingId === point.id}
                     onClick={() => {
                       if (point.isActive) {
-                        const ok = window.confirm(`Deactivate "${point.name}"? It will be hidden from the public map.`)
-                        if (!ok) return
+                        setConfirmDeactivate(point)
+                        return
                       }
                       toggleMutation.mutate(point)
                     }}
@@ -410,6 +419,35 @@ export default function ManageMapPage() {
           ))}
         </div>
       ) : null}
+
+      <Dialog open={!!confirmDeactivate} onOpenChange={(open) => { if (!open) setConfirmDeactivate(null) }}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t("map.deactivate_title")}</DialogTitle>
+            <DialogDescription>
+              {confirmDeactivate ? t("map.deactivate_desc").replace("{name}", confirmDeactivate.name) : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmDeactivate(null)}>
+              {t("action.cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={toggleMutation.isPending}
+              onClick={() => {
+                if (confirmDeactivate) {
+                  toggleMutation.mutate(confirmDeactivate)
+                  setConfirmDeactivate(null)
+                }
+              }}
+            >
+              {t("map.deactivate_action")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

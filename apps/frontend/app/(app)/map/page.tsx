@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import dynamic from "next/dynamic"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { ArrowSquareOut, Copy, Crosshair, MapPin, NavigationArrow, SlidersHorizontal, WifiSlash, X } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
@@ -28,7 +29,7 @@ import { cn } from "@/lib/utils"
 const ServiceMap = dynamic(() => import("@/components/map/service-map"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[420px] items-center justify-center">
+    <div className="flex h-full items-center justify-center">
       <LoadingState label="Loading map…" />
     </div>
   ),
@@ -66,9 +67,12 @@ function writeCache(category: string, points: ServicePointRecord[]) {
 export default function MapPage() {
   const { user } = useAuth()
   const { locale } = useI18n()
-  const [category, setCategory] = useState("all")
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const [category, setCategory] = useState(() => searchParams.get("category") ?? "all")
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null)
-  const [search, setSearch] = useState("")
+  const [search, setSearch] = useState(() => searchParams.get("search") ?? "")
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null)
   const [geoError, setGeoError] = useState<string | null>(null)
   const [geoLoading, setGeoLoading] = useState(false)
@@ -76,6 +80,36 @@ export default function MapPage() {
   const [isOnline, setIsOnline] = useState(true)
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle")
   const isLead = user?.role === "team_lead"
+  const lastUrlRef = useRef<string>("")
+
+  useEffect(() => {
+    const params = new URLSearchParams()
+    if (category !== "all") params.set("category", category)
+    if (search.trim()) params.set("search", search.trim())
+    const next = params.toString()
+    if (next === lastUrlRef.current) return
+    const timer = window.setTimeout(() => {
+      const current = searchParams.toString()
+      if (next === current) {
+        lastUrlRef.current = next
+        return
+      }
+      lastUrlRef.current = next
+      router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false })
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [category, search, pathname, router, searchParams])
+
+  // Back/forward: adopt URL params into state on external navigation
+  // (our own replaces update lastUrlRef first, so they skip).
+  useEffect(() => {
+    const current = searchParams.toString()
+    if (current === lastUrlRef.current) return
+    lastUrlRef.current = current
+    const nextCategory = searchParams.get("category") ?? "all"
+    setCategory(nextCategory === "all" || nextCategory in SERVICE_CATEGORY_META ? nextCategory : "all")
+    setSearch(searchParams.get("search") ?? "")
+  }, [searchParams])
 
   useEffect(() => {
     const update = () => setIsOnline(navigator.onLine)
@@ -243,6 +277,7 @@ export default function MapPage() {
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <Input
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name or area"

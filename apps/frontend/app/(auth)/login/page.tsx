@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense } from "react"
+import { Suspense, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useForm } from "react-hook-form"
@@ -14,6 +14,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { PasswordInput } from "@/components/ui/password-input"
+import { ErrorSummary } from "@/components/error-summary"
 import { ApiError, authApi, oauthErrorKey, oauthStartUrl } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -37,6 +39,7 @@ export default function LoginPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { t } = useI18n()
+  const [errorFocusKey, setErrorFocusKey] = useState(0)
 
   const DEMO = [
     { label: t("role.volunteer"), email: "volunteer@campbridge.local", password: "demo1234" },
@@ -65,6 +68,11 @@ export default function LoginPage() {
       : login.error
         ? t("auth.login_failed")
         : null
+
+  const fieldErrors = [
+    form.formState.errors.email?.message ? { id: "email", message: form.formState.errors.email.message } : null,
+    form.formState.errors.password?.message ? { id: "password", message: form.formState.errors.password.message } : null,
+  ].filter((e): e is { id: string; message: string } => Boolean(e))
 
   return (
     <Card>
@@ -102,18 +110,31 @@ export default function LoginPage() {
           <div className="h-px flex-1 bg-border" aria-hidden="true" />
         </div>
 
+        <ErrorSummary title={t("form.fix_following")} errors={fieldErrors} focusKey={errorFocusKey} className="mb-4" />
+
         <form
           className="space-y-4"
-          onSubmit={form.handleSubmit((values) => login.mutate(values))}
+          onSubmit={form.handleSubmit(
+            (values) => {
+              setErrorFocusKey((k) => k + 1)
+              login.mutate(values)
+            },
+            () => {
+              setErrorFocusKey((k) => k + 1)
+            }
+          )}
           noValidate
         >
           <div className="space-y-1.5">
-            <Label htmlFor="email">{t("auth.email")}</Label>
+            <Label htmlFor="email">
+              {t("auth.email")} <span aria-hidden="true" className="text-destructive">*</span>
+            </Label>
             <Input
               id="email"
               type="email"
               autoComplete="email"
               placeholder="you@campbridge.local"
+              aria-required="true"
               aria-invalid={Boolean(form.formState.errors.email)}
               aria-describedby={form.formState.errors.email ? "email-error" : undefined}
               {...form.register("email")}
@@ -124,11 +145,13 @@ export default function LoginPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="password">{t("auth.password")}</Label>
-            <Input
+            <Label htmlFor="password">
+              {t("auth.password")} <span aria-hidden="true" className="text-destructive">*</span>
+            </Label>
+            <PasswordInput
               id="password"
-              type="password"
               autoComplete="current-password"
+              aria-required="true"
               aria-invalid={Boolean(form.formState.errors.password)}
               aria-describedby={form.formState.errors.password ? "password-error" : undefined}
               {...form.register("password")}

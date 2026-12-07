@@ -9,11 +9,19 @@ import { notificationsSupported, notificationPermission, requestNotificationPerm
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ErrorState, LoadingState } from "@/components/states"
 import { useState } from "react"
+import { PasswordInput } from "@/components/ui/password-input"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 function formatDate(value: string | undefined, locale: string) {
   if (!value) return ""
@@ -29,9 +37,19 @@ export default function SettingsPage() {
   const [draftRoles, setDraftRoles] = useState<Record<string, ManagedUser["role"]>>({})
   const [newPassword, setNewPassword] = useState("")
   const [currentPassword, setCurrentPassword] = useState("")
+  const [passwordError, setPasswordError] = useState<string | null>(null)
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null)
   const [notifPermission, setNotifPermission] = useState(() => notificationPermission())
   const [notifMessage, setNotifMessage] = useState<string | null>(null)
+  const [tempPasswordTarget, setTempPasswordTarget] = useState<ManagedUser | null>(null)
+  const [tempPassword, setTempPassword] = useState("")
+  const [tempPasswordError, setTempPasswordError] = useState<string | null>(null)
+  const [confirmDialog, setConfirmDialog] = useState<
+    | { type: "revoke-all" }
+    | { type: "revoke-user"; user: ManagedUser }
+    | { type: "toggle-disable"; user: ManagedUser }
+    | null
+  >(null)
 
   const usersQuery = useQuery({
     queryKey: ["users", "admin"],
@@ -65,6 +83,9 @@ export default function SettingsPage() {
   const resetPasswordMutation = useMutation({
     mutationFn: ({ id, password }: { id: string; password: string }) => usersApi.resetPassword(id, password),
     onSuccess: async (_data, variables) => {
+      setTempPasswordTarget(null)
+      setTempPassword("")
+      setTempPasswordError(null)
       if (variables.id === user?.id) {
         await handleSessionInvalidation(true)
         return
@@ -111,22 +132,30 @@ export default function SettingsPage() {
     onSuccess: async () => {
       setNewPassword("")
       setCurrentPassword("")
+      setPasswordError(null)
       setPasswordMessage(t("settings.password_updated"))
       await refresh()
     },
     onError: (err) => {
-      setPasswordMessage(err instanceof Error ? err.message : t("settings.password_update_failed"))
+      setPasswordMessage(null)
+      setPasswordError(err instanceof Error ? err.message : t("settings.password_update_failed"))
     },
   })
 
-  async function handleAdminResetPassword(target: ManagedUser) {
-    const password = window.prompt(`Set a temporary password for ${target.name} (min 8 chars). They will be required to reset it.`)
-    if (!password) return
-    if (password.length < 8) {
-      window.alert("Password must be at least 8 characters.")
+  function openTempPasswordDialog(target: ManagedUser) {
+    setTempPasswordTarget(target)
+    setTempPassword("")
+    setTempPasswordError(null)
+  }
+
+  function submitTempPassword() {
+    if (!tempPasswordTarget) return
+    if (tempPassword.length < 8) {
+      setTempPasswordError(t("settings.temp_password_min"))
       return
     }
-    resetPasswordMutation.mutate({ id: target.id, password })
+    setTempPasswordError(null)
+    resetPasswordMutation.mutate({ id: tempPasswordTarget.id, password: tempPassword })
   }
 
   return (
@@ -169,27 +198,40 @@ export default function SettingsPage() {
           </p>
           {!user?.mustResetPassword ? (
             <div className="space-y-1.5">
-              <Label htmlFor="current-password">{t("settings.current_password")}</Label>
-              <Input
+              <Label htmlFor="current-password">
+                {t("settings.current_password")} <span aria-hidden="true" className="text-destructive">*</span>
+              </Label>
+              <PasswordInput
                 id="current-password"
-                type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder={t("settings.current_password_placeholder")}
                 autoComplete="current-password"
+                aria-required="true"
+                aria-invalid={Boolean(passwordError)}
+                aria-describedby={passwordError ? "new-password-error" : undefined}
               />
             </div>
           ) : null}
           <div className="space-y-1.5">
-            <Label htmlFor="new-password">{t("settings.new_password")}</Label>
-            <Input
+            <Label htmlFor="new-password">
+              {t("settings.new_password")} <span aria-hidden="true" className="text-destructive">*</span>
+            </Label>
+            <PasswordInput
               id="new-password"
-              type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder={t("settings.new_password_placeholder")}
               autoComplete="new-password"
+              aria-required="true"
+              aria-invalid={Boolean(passwordError)}
+              aria-describedby={passwordError ? "new-password-error" : undefined}
             />
+            {passwordError ? (
+              <p id="new-password-error" className="text-sm text-destructive" role="alert">
+                {passwordError}
+              </p>
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
             <Button
@@ -197,12 +239,13 @@ export default function SettingsPage() {
               className="min-h-11"
               onClick={() => {
                 setPasswordMessage(null)
+                setPasswordError(null)
                 if (newPassword.length < 8) {
-                  setPasswordMessage(t("settings.password_too_short"))
+                  setPasswordError(t("settings.password_too_short"))
                   return
                 }
                 if (!user?.mustResetPassword && !currentPassword) {
-                  setPasswordMessage(t("settings.current_password_required"))
+                  setPasswordError(t("settings.current_password_required"))
                   return
                 }
                 selfResetMutation.mutate({
@@ -305,13 +348,10 @@ export default function SettingsPage() {
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
-                variant="outline"
+                variant="destructive"
                 className="min-h-11"
                 disabled={revokeAllMutation.isPending}
-                onClick={() => {
-                  if (!window.confirm("Revoke sessions for all users, including your current session? Everyone will need to log in again.")) return
-                  revokeAllMutation.mutate()
-                }}
+                onClick={() => setConfirmDialog({ type: "revoke-all" })}
               >
                 {revokeAllMutation.isPending ? "Revoking..." : "Revoke all sessions"}
               </Button>
@@ -359,17 +399,14 @@ export default function SettingsPage() {
                     <div className="flex flex-wrap gap-2">
                       <Button
                         size="sm"
-                        variant="outline"
+                        variant={u.isDisabled ? "outline" : "destructive"}
                         className="min-h-11"
                         disabled={disableMutation.isPending || (isSelf && !u.isDisabled)}
-                        onClick={() => {
-                          if (!u.isDisabled && !window.confirm(`Disable ${u.name}? They will be signed out and blocked from login.`)) return
-                          disableMutation.mutate({ id: u.id, disabled: !u.isDisabled })
-                        }}
+                        onClick={() => setConfirmDialog({ type: "toggle-disable", user: u })}
                       >
                         {u.isDisabled ? "Enable" : "Disable"}
                       </Button>
-                      <Button size="sm" variant="outline" className="min-h-11" disabled={resetPasswordMutation.isPending} onClick={() => void handleAdminResetPassword(u)}>
+                      <Button size="sm" variant="outline" className="min-h-11" disabled={resetPasswordMutation.isPending} onClick={() => openTempPasswordDialog(u)}>
                         Set temp password
                       </Button>
                       <Button
@@ -377,13 +414,7 @@ export default function SettingsPage() {
                         variant="outline"
                         className="min-h-11"
                         disabled={revokeSessionsMutation.isPending}
-                        onClick={() => {
-                          const message = isSelf
-                            ? "Revoke your own sessions? You will be signed out."
-                            : `Revoke sessions for ${u.name}?`
-                          if (!window.confirm(message)) return
-                          revokeSessionsMutation.mutate(u.id)
-                        }}
+                        onClick={() => setConfirmDialog({ type: "revoke-user", user: u })}
                       >
                         Revoke sessions
                       </Button>
@@ -429,6 +460,124 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      <Dialog open={!!tempPasswordTarget} onOpenChange={(open) => { if (!open) { setTempPasswordTarget(null); setTempPassword(""); setTempPasswordError(null) } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("settings.temp_password_title")}</DialogTitle>
+            <DialogDescription>
+              {tempPasswordTarget ? t("settings.temp_password_desc").replace("{name}", tempPasswordTarget.name) : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="temp-password">
+              {t("settings.temp_password_label")} <span aria-hidden="true" className="text-destructive">*</span>
+            </Label>
+            <PasswordInput
+              id="temp-password"
+              value={tempPassword}
+              onChange={(e) => setTempPassword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  submitTempPassword()
+                }
+              }}
+              autoComplete="new-password"
+              aria-required="true"
+              aria-invalid={Boolean(tempPasswordError)}
+              aria-describedby={tempPasswordError ? "temp-password-error" : undefined}
+            />
+            {tempPasswordError ? (
+              <p id="temp-password-error" className="text-sm text-destructive" role="alert">{tempPasswordError}</p>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => { setTempPasswordTarget(null); setTempPassword(""); setTempPasswordError(null) }}>
+              {t("action.cancel")}
+            </Button>
+            <Button type="button" onClick={submitTempPassword} disabled={resetPasswordMutation.isPending}>
+              {resetPasswordMutation.isPending ? t("settings.saving") : t("settings.temp_password_set")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!confirmDialog} onOpenChange={(open) => { if (!open) setConfirmDialog(null) }}>
+        <DialogContent showCloseButton={false}>
+          {confirmDialog?.type === "revoke-all" ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{t("settings.revoke_all_title")}</DialogTitle>
+                <DialogDescription>{t("settings.revoke_all_desc")}</DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setConfirmDialog(null)}>{t("action.cancel")}</Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={revokeAllMutation.isPending}
+                  onClick={() => { revokeAllMutation.mutate(); setConfirmDialog(null) }}
+                >
+                  {t("settings.revoke_all_action")}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+          {confirmDialog?.type === "revoke-user" ? (() => {
+            const target = confirmDialog.user
+            const isSelf = target.id === user?.id
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{t("settings.revoke_sessions_title")}</DialogTitle>
+                  <DialogDescription>
+                    {isSelf ? t("settings.revoke_sessions_self_desc") : t("settings.revoke_sessions_desc").replace("{name}", target.name)}
+                  </DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setConfirmDialog(null)}>{t("action.cancel")}</Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={revokeSessionsMutation.isPending}
+                    onClick={() => { revokeSessionsMutation.mutate(target.id); setConfirmDialog(null) }}
+                  >
+                    {t("settings.revoke_sessions_action")}
+                  </Button>
+                </DialogFooter>
+              </>
+            )
+          })() : null}
+          {confirmDialog?.type === "toggle-disable" ? (() => {
+            const target = confirmDialog.user
+            const disabling = !target.isDisabled
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{disabling ? t("settings.disable_user_title") : t("settings.enable_user_title")}</DialogTitle>
+                  <DialogDescription>
+                    {disabling
+                      ? t("settings.disable_user_desc").replace("{name}", target.name)
+                      : t("settings.enable_user_desc").replace("{name}", target.name)}
+                  </DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setConfirmDialog(null)}>{t("action.cancel")}</Button>
+                  <Button
+                    type="button"
+                    variant={disabling ? "destructive" : "default"}
+                    disabled={disableMutation.isPending}
+                    onClick={() => { disableMutation.mutate({ id: target.id, disabled: disabling }); setConfirmDialog(null) }}
+                  >
+                    {disabling ? t("settings.disable_user_action") : t("settings.enable_user_action")}
+                  </Button>
+                </DialogFooter>
+              </>
+            )
+          })() : null}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

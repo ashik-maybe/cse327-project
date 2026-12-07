@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { ErrorSummary } from "@/components/error-summary"
 import {
   Select,
   SelectContent,
@@ -28,15 +29,17 @@ import { useAuth } from "@/lib/auth"
 import { useI18n } from "@/lib/i18n"
 import {
   MAX_AUDIO_BASE64_CHARS,
-  VoiceCaptureError,
-  blobToBase64,
-  canRecordAudio,
-  createVoiceRecorder,
   isAudioBase64WithinLimit,
-  isBackendAcceptedAudioMimeType,
-  pickBackendCompatibleRecordingMimeType,
   type VoiceRecorder,
 } from "@/lib/voice"
+
+type VoiceModule = typeof import("@/lib/voice")
+
+let voiceModPromise: Promise<VoiceModule> | null = null
+function getVoiceMod(): Promise<VoiceModule> {
+  voiceModPromise ??= import("@/lib/voice")
+  return voiceModPromise
+}
 
 type CaseValues = z.infer<typeof createCaseSchema>
 
@@ -115,15 +118,24 @@ function formatDuration(ms: number): string {
 
 type Translate = ReturnType<typeof useI18n>["t"]
 
-function recordingErrorMessage(error: unknown, t: Translate): string {
-  if (error instanceof VoiceCaptureError) {
-    switch (error.code) {
+function recordingErrorMessage(
+  error: unknown,
+  t: Translate,
+  VoiceCaptureErrorClass?: VoiceModule["VoiceCaptureError"] | null,
+): string {
+  const isVoiceError = VoiceCaptureErrorClass
+    ? error instanceof VoiceCaptureErrorClass
+    : typeof error === "object" && error !== null && (error as { name?: string }).name === "VoiceCaptureError"
+  if (isVoiceError) {
+    const code = (error as { code?: string; message?: string }).code
+    const message = (error as { message?: string }).message
+    switch (code) {
       case "PERMISSION_DENIED":
         return t("cases_new.err_permission")
       case "UNSUPPORTED":
         return t("cases_new.err_unsupported_browser")
       case "TOO_LONG":
-        return `${error.message} ${t("cases_new.err_too_long_suffix")}`
+        return `${message ?? ""} ${t("cases_new.err_too_long_suffix")}`.trim()
       case "TOO_LARGE":
         return t("cases_new.err_too_large_record")
       case "NO_AUDIO":
@@ -133,7 +145,9 @@ function recordingErrorMessage(error: unknown, t: Translate): string {
       case "NOT_RECORDING":
         return t("cases_new.err_not_recording")
       case "RECORDING_FAILED":
-        return `${error.message || t("cases_new.err_recording_failed")} ${t("cases_new.err_recording_failed_suffix")}`
+        return `${message || t("cases_new.err_recording_failed")} ${t("cases_new.err_recording_failed_suffix")}`
+      default:
+        return `${t("cases_new.err_recording_failed")} ${t("cases_new.err_recording_failed_suffix")}`
     }
   }
   return `${t("cases_new.err_recording_failed")} ${t("cases_new.err_recording_failed_suffix")}`
@@ -178,6 +192,9 @@ export default function NewCasePage() {
   const [aiResult, setAiResult] = useState<CaseIntakeResponse | null>(null)
   const [aiSource, setAiSource] = useState<string | null>(null)
   const [lastIntakeMode, setLastIntakeMode] = useState<IntakeMode | null>(null)
+  const [aiIntakeOpen, setAiIntakeOpen] = useState(false)
+  const [submitAttempt, setSubmitAttempt] = useState(0)
+  const draftRestoredRef = useRef(false)
 
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle")
   const [voiceError, setVoiceError] = useState<string | null>(null)
@@ -221,6 +238,62 @@ export default function NewCasePage() {
   const urgency = useWatch({ control: form.control, name: "urgency" })
   const contactChannel = useWatch({ control: form.control, name: "contactChannel" }) ?? "none"
   const contactConsent = useWatch({ control: form.control, name: "contactConsent" }) ?? false
+  const watchedSummary = useWatch({ control: form.control, name: "summary" }) ?? ""
+  const watchedDescription = useWatch({ control: form.control, name: "description" }) ?? ""
+  const watchedLocationName = useWatch({ control: form.control, name: "locationName" }) ?? ""
+  const watchedNextContact = useWatch({ control: form.control, name: "nextContact" }) ?? ""
+  const watchedContactValue = useWatch({ control: form.control, name: "contactValue" }) ?? ""
+  const isDirty = [banglaText, watchedSummary, watchedDescription].some((v) => v.trim().length > 0)
+
+  useEffect(() => {
+    if (draftRestoredRef.current) return
+    draftRestoredRef.current = true
+    queueMicrotask(() => {
+      try {
+        const raw = window.localStorage.getItem("campbridge.draft.case-new.v1")
+        if (!raw) return
+        const parsed = JSON.parse(raw) as Partial<Record<string, unknown>>
+        if (typeof parsed.banglaText === "string") setBanglaText(parsed.banglaText)
+        if (typeof parsed.summary === "string") form.setValue("summary", parsed.summary, { shouldValidate: false })
+        if (typeof parsed.description === "string") form.setValue("description", parsed.description, { shouldValidate: false })
+        if (typeof parsed.locationName === "string") form.setValue("locationName", parsed.locationName, { shouldValidate: false })
+        if (typeof parsed.nextContact === "string") form.setValue("nextContact", parsed.nextContact, { shouldValidate: false })
+        if (typeof parsed.contactValue === "string") form.setValue("contactValue", parsed.contactValue, { shouldValidate: false })
+      } catch {
+        // ignore malformed draft
+      }
+    })
+  }, [form])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(
+          "campbridge.draft.case-new.v1",
+          JSON.stringify({
+            banglaText,
+            summary: watchedSummary,
+            description: watchedDescription,
+            locationName: watchedLocationName,
+            nextContact: watchedNextContact,
+            contactValue: watchedContactValue,
+          }),
+        )
+      } catch {
+        // ignore storage failures
+      }
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [banglaText, watchedSummary, watchedDescription, watchedLocationName, watchedNextContact, watchedContactValue])
+
+  useEffect(() => {
+    if (!isDirty) return
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+    }
+    window.addEventListener("beforeunload", handler)
+    return () => window.removeEventListener("beforeunload", handler)
+  }, [isDirty])
 
   const clearVoiceAudio = () => {
     if (audioUrlRef.current) {
@@ -263,8 +336,9 @@ export default function NewCasePage() {
   }, [])
 
   useEffect(() => {
-    queueMicrotask(() => {
-      const supported = canRecordAudio()
+    void (async () => {
+      const voice = await getVoiceMod()
+      const supported = voice.canRecordAudio()
       setRecordingSupported(supported)
       if (!supported) {
         const insecure = typeof window !== "undefined" && window.isSecureContext === false
@@ -277,12 +351,12 @@ export default function NewCasePage() {
         )
         return
       }
-      if (!pickBackendCompatibleRecordingMimeType()) {
+      if (!voice.pickBackendCompatibleRecordingMimeType()) {
         setRecordingUnavailableReason(translateRef.current("cases_new.err_analyze_format"))
         return
       }
       setRecordingUnavailableReason(null)
-    })
+    })()
     return () => {
       if (audioUrlRef.current) {
         URL.revokeObjectURL(audioUrlRef.current)
@@ -372,12 +446,13 @@ export default function NewCasePage() {
 
   const handleStartRecording = async () => {
     setVoiceError(null)
+    const voice = await getVoiceMod()
     if (recordingUnavailableReason) {
       setVoiceStatus("error")
       setVoiceError(recordingUnavailableReason)
       return
     }
-    if (!canRecordAudio()) {
+    if (!voice.canRecordAudio()) {
       const reason =
         typeof window !== "undefined" && window.isSecureContext === false
           ? t("cases_new.err_mic_secure")
@@ -387,7 +462,7 @@ export default function NewCasePage() {
       setVoiceError(reason)
       return
     }
-    if (!pickBackendCompatibleRecordingMimeType()) {
+    if (!voice.pickBackendCompatibleRecordingMimeType()) {
       const reason = t("cases_new.err_analyze_format")
       setRecordingUnavailableReason(reason)
       setVoiceStatus("error")
@@ -395,20 +470,20 @@ export default function NewCasePage() {
       return
     }
 
-    const recorder = createVoiceRecorder({
+    const recorder = voice.createVoiceRecorder({
       onFinished: (outcome) => {
         recorderRef.current = null
         analyzeRef.current.reset()
         if (!outcome.ok) {
           clearVoiceAudio()
           setVoiceStatus("error")
-          setVoiceError(recordingErrorMessage(outcome.error, t))
+          setVoiceError(recordingErrorMessage(outcome.error, t, voice.VoiceCaptureError))
           return
         }
 
         const result = outcome.result
         const normalizedMime = normalizeMimeType(result.mimeType)
-        if (!isBackendAcceptedAudioMimeType(result.mimeType)) {
+        if (!voice.isBackendAcceptedAudioMimeType(result.mimeType)) {
           clearVoiceAudio()
           setVoiceStatus("error")
           setVoiceError(
@@ -453,7 +528,7 @@ export default function NewCasePage() {
       }
       // Start failed before recording began; keep any previous ready audio intact.
       setVoiceStatus(voiceAudio ? "ready" : "error")
-      setVoiceError(recordingErrorMessage(error, t))
+      setVoiceError(recordingErrorMessage(error, t, voice.VoiceCaptureError))
     }
   }
 
@@ -485,6 +560,7 @@ export default function NewCasePage() {
     analyzeRef.current.reset()
     clearVoiceAudio()
     setVoiceStatus("idle")
+    const voice = await getVoiceMod()
 
     const extensionMime = mimeTypeFromName(file.name)
     const normalizedFileMime = normalizeMimeType(file.type)
@@ -501,7 +577,7 @@ export default function NewCasePage() {
       return
     }
 
-    if (!isBackendAcceptedAudioMimeType(mimeType)) {
+    if (!voice.isBackendAcceptedAudioMimeType(mimeType)) {
       clearVoiceAudio()
       setVoiceStatus("error")
       setVoiceError(t("cases_new.err_upload_unsupported"))
@@ -510,7 +586,7 @@ export default function NewCasePage() {
     }
 
     try {
-      const base64 = await blobToBase64(file)
+      const base64 = await voice.blobToBase64(file)
       if (!isAudioBase64WithinLimit(base64, MAX_AUDIO_BASE64_CHARS)) {
         clearVoiceAudio()
         setVoiceStatus("error")
@@ -614,6 +690,11 @@ export default function NewCasePage() {
     },
     onSuccess: async (data) => {
       void queryClient.invalidateQueries({ queryKey: ["cases"] })
+      try {
+        window.localStorage.removeItem("campbridge.draft.case-new.v1")
+      } catch {
+        // ignore storage failures
+      }
       if ("queued" in data) {
         setQueued(true)
         setCreatedCaseId(null)
@@ -662,6 +743,20 @@ export default function NewCasePage() {
     },
   })
 
+  const caseFieldErrors = form.formState.errors
+  const caseErrorItems: Array<{ id: string; message: string }> = []
+  if (caseFieldErrors.summary) caseErrorItems.push({ id: "summary", message: String(caseFieldErrors.summary.message ?? "Summary is required") })
+  if (caseFieldErrors.description) caseErrorItems.push({ id: "description", message: String(caseFieldErrors.description.message ?? "Invalid value") })
+  if (caseFieldErrors.category) caseErrorItems.push({ id: "category", message: String(caseFieldErrors.category.message ?? "Invalid value") })
+  if (caseFieldErrors.urgency) caseErrorItems.push({ id: "urgency", message: String(caseFieldErrors.urgency.message ?? "Invalid value") })
+  if (caseFieldErrors.locationName) caseErrorItems.push({ id: "locationName", message: String(caseFieldErrors.locationName.message ?? "Invalid value") })
+  if (caseFieldErrors.nextContact) caseErrorItems.push({ id: "nextContact", message: String(caseFieldErrors.nextContact.message ?? "Invalid value") })
+  if (caseFieldErrors.nextContactAt) caseErrorItems.push({ id: "nextContactAt", message: String(caseFieldErrors.nextContactAt.message ?? "Invalid value") })
+  if (caseFieldErrors.contactChannel) caseErrorItems.push({ id: "contactChannel", message: String(caseFieldErrors.contactChannel.message ?? "Invalid value") })
+  if (caseFieldErrors.contactValue) caseErrorItems.push({ id: "contactValue", message: String(caseFieldErrors.contactValue.message ?? "Invalid value") })
+  if (caseFieldErrors.latitude) caseErrorItems.push({ id: "latitude", message: String(caseFieldErrors.latitude.message ?? "Invalid latitude") })
+  if (caseFieldErrors.longitude) caseErrorItems.push({ id: "longitude", message: String(caseFieldErrors.longitude.message ?? "Invalid longitude") })
+
   const errorMessage =
     create.error instanceof ApiError ? create.error.message : create.error ? t("cases_new.save_case_error") : null
 
@@ -689,7 +784,17 @@ export default function NewCasePage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div>
-        <Button variant="ghost" size="sm" className="-ml-2 mb-2" render={<Link href="/cases" />}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 mb-2"
+          render={<Link href="/cases" />}
+          onClick={(e) => {
+            if (isDirty && !window.confirm(t("cases_new.unsaved_confirm"))) {
+              e.preventDefault()
+            }
+          }}
+        >
           <ArrowLeft data-icon="inline-start" aria-hidden />
           {t("cases_new.back_to_cases")}
         </Button>
@@ -700,13 +805,24 @@ export default function NewCasePage() {
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
           <CardTitle className="flex items-center gap-2 text-base">
             <Sparkle className="size-4 text-primary" aria-hidden />
             {t("cases_new.ai_intake")}
           </CardTitle>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={aiIntakeOpen}
+            aria-controls="cases-new-ai-intake"
+            onClick={() => setAiIntakeOpen((v) => !v)}
+          >
+            {aiIntakeOpen ? t("cases_new.ai_toggle_hide") : t("cases_new.ai_toggle_show")}
+          </Button>
         </CardHeader>
-        <CardContent className="space-y-4">
+        {aiIntakeOpen ? (
+        <CardContent id="cases-new-ai-intake" className="space-y-4">
           <div className="space-y-2 rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground">
             <p><span className="font-medium text-foreground">{t("cases_new.audio_only_lead")}</span> {t("cases_new.audio_only_rest")}</p>
             <p>
@@ -922,23 +1038,23 @@ export default function NewCasePage() {
               <dl className="grid gap-2 text-xs sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <dt className="font-medium text-muted-foreground">{t("cases_new.transcript_label")}</dt>
-                  <dd className="mt-1 whitespace-pre-wrap rounded bg-background/70 p-2 text-foreground">{aiResult.originalText || "—"}</dd>
+                  <dd className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] rounded bg-background/70 p-2 text-foreground">{aiResult.originalText || "—"}</dd>
                 </div>
                 <div className="sm:col-span-2">
                   <dt className="font-medium text-muted-foreground">{t("cases_new.english_summary_label")}</dt>
-                  <dd className="mt-1 whitespace-pre-wrap rounded bg-background/70 p-2 text-foreground">{aiResult.englishSummary}</dd>
+                  <dd className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] rounded bg-background/70 p-2 text-foreground">{aiResult.englishSummary}</dd>
                 </div>
                 <div>
                   <dt className="font-medium text-muted-foreground">{t("cases_new.suggested_category")}</dt>
-                  <dd className="mt-1 text-foreground">{t(`category.${(CATEGORY_KEYS as readonly string[]).includes(aiResult.category) ? (aiResult.category as (typeof CATEGORY_KEYS)[number]) : "other"}`)}</dd>
+                  <dd className="mt-1 [overflow-wrap:anywhere] text-foreground">{t(`category.${(CATEGORY_KEYS as readonly string[]).includes(aiResult.category) ? (aiResult.category as (typeof CATEGORY_KEYS)[number]) : "other"}`)}</dd>
                 </div>
                 <div>
                   <dt className="font-medium text-muted-foreground">{t("cases_new.suggested_urgency")}</dt>
-                  <dd className="mt-1 text-foreground">{t(`urgency.${(URGENCY_KEYS as readonly string[]).includes(aiResult.urgency) ? (aiResult.urgency as (typeof URGENCY_KEYS)[number]) : "medium"}`)}</dd>
+                  <dd className="mt-1 [overflow-wrap:anywhere] text-foreground">{t(`urgency.${(URGENCY_KEYS as readonly string[]).includes(aiResult.urgency) ? (aiResult.urgency as (typeof URGENCY_KEYS)[number]) : "medium"}`)}</dd>
                 </div>
                 <div className="sm:col-span-2">
                   <dt className="font-medium text-muted-foreground">{t("cases_new.suggested_next_contact")}</dt>
-                  <dd className="mt-1 text-foreground">{aiResult.nextContact || "—"}</dd>
+                  <dd className="mt-1 [overflow-wrap:anywhere] text-foreground">{aiResult.nextContact || "—"}</dd>
                 </div>
               </dl>
               <div className="flex flex-wrap items-center gap-2">
@@ -950,6 +1066,7 @@ export default function NewCasePage() {
             </div>
           ) : null}
         </CardContent>
+        ) : null}
       </Card>
 
       <Card>
@@ -959,14 +1076,28 @@ export default function NewCasePage() {
         <CardContent>
           <form
             className="space-y-4"
-            onSubmit={form.handleSubmit((values) => void handleSubmit(values))}
+            onSubmit={form.handleSubmit(
+              (values) => {
+                setSubmitAttempt((n) => n + 1)
+                void handleSubmit(values)
+              },
+              () => {
+                setSubmitAttempt((n) => n + 1)
+              },
+            )}
             noValidate
           >
+            <ErrorSummary
+              title={t("form.error_summary_title")}
+              errors={caseErrorItems}
+              focusKey={submitAttempt}
+            />
             <div className="space-y-1.5">
-              <Label htmlFor="summary">{t("cases_new.summary_label")}</Label>
+              <Label htmlFor="summary">{t("cases_new.summary_label")} <span aria-hidden="true" className="text-destructive">*</span></Label>
               <Input
                 id="summary"
                 placeholder={t("cases_new.summary_placeholder")}
+                aria-required="true"
                 aria-invalid={Boolean(form.formState.errors.summary)}
                 aria-describedby={form.formState.errors.summary ? "summary-error" : undefined}
                 {...form.register("summary")}
@@ -988,12 +1119,12 @@ export default function NewCasePage() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="category">{t("cases_new.category_label")}</Label>
+                <Label htmlFor="category">{t("cases_new.category_label")} <span aria-hidden="true" className="text-destructive">*</span></Label>
                 <Select
                   value={category}
                   onValueChange={(value) => { if (value) form.setValue("category", value as CaseValues["category"], { shouldValidate: true }) }}
                 >
-                  <SelectTrigger id="category" className="w-full">
+                  <SelectTrigger id="category" className="w-full" aria-required="true">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1008,12 +1139,12 @@ export default function NewCasePage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="urgency">{t("cases_new.urgency_label")}</Label>
+                <Label htmlFor="urgency">{t("cases_new.urgency_label")} <span aria-hidden="true" className="text-destructive">*</span></Label>
                 <Select
                   value={urgency}
                   onValueChange={(value) => { if (value) form.setValue("urgency", value as CaseValues["urgency"], { shouldValidate: true }) }}
                 >
-                  <SelectTrigger id="urgency" className="w-full">
+                  <SelectTrigger id="urgency" className="w-full" aria-required="true">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1077,7 +1208,12 @@ export default function NewCasePage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="contactValue">{t("cases_new.contact_value_label")}</Label>
-                <Input id="contactValue" placeholder={t("cases_new.contact_value_placeholder")} {...form.register("contactValue")} />
+                <Input
+                  id="contactValue"
+                  inputMode={contactChannel === "phone" || contactChannel === "whatsapp" ? "tel" : "text"}
+                  placeholder={t("cases_new.contact_value_placeholder")}
+                  {...form.register("contactValue")}
+                />
               </div>
             </div>
             <label htmlFor="contactConsent" className="flex items-start gap-2 text-sm">
@@ -1125,7 +1261,7 @@ export default function NewCasePage() {
                   {pendingAttachments.map((file, index) => (
                     <li key={`${file.name}-${file.size}-${file.lastModified}-${index}`} className="flex items-center justify-between gap-2 rounded border bg-muted/20 px-2 py-1.5 text-sm">
                       <div className="min-w-0">
-                        <p className="truncate font-medium">{file.name}</p>
+                        <p className="truncate font-medium" title={file.name}>{file.name}</p>
                         <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
                       </div>
                       <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => removePendingAttachment(index)} disabled={create.isPending || attachmentUploading}>
@@ -1158,9 +1294,9 @@ export default function NewCasePage() {
               ) : null}
             </div>
 
-            <div className="space-y-1.5">
+            <fieldset className="space-y-1.5" aria-labelledby="coordinates-label">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label>{t("cases_new.coordinates_label")}</Label>
+                <span id="coordinates-label" className="text-sm font-medium leading-none">{t("cases_new.coordinates_label")}</span>
                 <div className="flex items-center gap-1">
                   <Button type="button" variant="outline" size="xs" className="min-h-11" onClick={() => { setCoordinatesOpen(true); handleUseLocation() }} disabled={geoLoading}>
                     <Crosshair data-icon="inline-start" aria-hidden />
@@ -1191,14 +1327,18 @@ export default function NewCasePage() {
               {coordinatesOpen ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Input
+                    id="latitude"
                     type="number"
+                    inputMode="decimal"
                     step="any"
                     placeholder={t("cases_new.latitude")}
                     aria-label={t("cases_new.latitude")}
                     {...form.register("latitude", { setValueAs: (v) => (v === "" ? undefined : Number(v)) })}
                   />
                   <Input
+                    id="longitude"
                     type="number"
+                    inputMode="decimal"
                     step="any"
                     placeholder={t("cases_new.longitude")}
                     aria-label={t("cases_new.longitude")}
@@ -1206,7 +1346,7 @@ export default function NewCasePage() {
                   />
                 </div>
               ) : null}
-            </div>
+            </fieldset>
 
             {duplicateWarning.length > 0 ? (
               <Alert variant="destructive">

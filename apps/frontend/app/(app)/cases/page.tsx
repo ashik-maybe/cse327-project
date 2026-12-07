@@ -1,9 +1,9 @@
 "use client"
 
-import { useDeferredValue, useState } from "react"
+import { useDeferredValue, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { useSearchParams } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { MagnifyingGlass, Plus, MapPin, CaretLeft, CaretRight } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -68,6 +68,8 @@ function CaseRow({ item, now }: { item: CaseRecord; now: number }) {
 export default function CasesPage() {
   const { user } = useAuth()
   const { t, locale } = useI18n()
+  const router = useRouter()
+  const pathname = usePathname()
   const searchParams = useSearchParams()
   const [now] = useState(() => Date.now())
   const [q, setQ] = useState(() => searchParams.get("q") ?? "")
@@ -77,11 +79,71 @@ export default function CasesPage() {
   const [assignedTo, setAssignedTo] = useState<string>(() => searchParams.get("assignedTo") ?? "all")
   const [overdue, setOverdue] = useState<boolean>(() => searchParams.get("overdue") === "true")
   const [stale, setStale] = useState<boolean>(() => searchParams.get("stale") === "true")
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(() => {
+    const raw = Number(searchParams.get("page") ?? "1")
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 1
+  })
+  const [exportOpen, setExportOpen] = useState(false)
   const pendingCount = usePendingCount(user?.id)
+  const lastUrlRef = useRef("")
 
   const deferredQ = useDeferredValue(q)
   const scope = user?.role === "team_lead" ? "team" : "mine"
+
+  useEffect(() => {
+    const params = new URLSearchParams()
+    if (q.trim()) params.set("q", q.trim())
+    if (status !== "all") params.set("status", status)
+    if (urgency !== "all") params.set("urgency", urgency)
+    if (category !== "all") params.set("category", category)
+    if (assignedTo !== "all") params.set("assignedTo", assignedTo)
+    if (overdue) params.set("overdue", "true")
+    if (stale) params.set("stale", "true")
+    if (page > 1) params.set("page", String(page))
+    const next = params.toString()
+    const href = next ? `${pathname}?${next}` : pathname
+    const timer = window.setTimeout(() => {
+      const current = searchParams.toString()
+      if (next !== current) {
+        lastUrlRef.current = next
+        router.replace(href, { scroll: false })
+      } else {
+        lastUrlRef.current = next
+      }
+      try {
+        window.sessionStorage.setItem("campbridge.cases.returnTo", href)
+      } catch {
+        // ignore storage failures
+      }
+    }, 300)
+    // Store immediately for initial mount / no-op cases (keeps returnTo fresh).
+    try {
+      window.sessionStorage.setItem("campbridge.cases.returnTo", href)
+    } catch {
+      // ignore storage failures
+    }
+    return () => window.clearTimeout(timer)
+  }, [q, status, urgency, category, assignedTo, overdue, stale, page, pathname, router, searchParams])
+
+  // Back/forward: adopt URL params into state when navigation changed the
+  // URL externally (our own replaces update lastUrlRef first, so they skip).
+  useEffect(() => {
+    const current = searchParams.toString()
+    if (current === lastUrlRef.current) return
+    lastUrlRef.current = current
+    const pick = (value: string | null, allowed: readonly string[]) =>
+      value && allowed.includes(value) ? value : "all"
+    setQ(searchParams.get("q") ?? "")
+    setStatus(pick(searchParams.get("status"), ["all", "new", "in_progress", "referred", "resolved"]))
+    setUrgency(pick(searchParams.get("urgency"), ["all", "low", "medium", "high", "critical"]))
+    setCategory(pick(searchParams.get("category"), ["all", "shelter", "protection", "food", "wash", "health", "other"]))
+    const assigned = searchParams.get("assignedTo") ?? "all"
+    setAssignedTo(assigned === "me" || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assigned) ? assigned : "all")
+    setOverdue(searchParams.get("overdue") === "true")
+    setStale(searchParams.get("stale") === "true")
+    const parsedPage = Number.parseInt(searchParams.get("page") ?? "1", 10)
+    setPage(Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1)
+  }, [searchParams])
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["cases", { q: deferredQ, status, urgency, category, assignedTo, overdue, stale, page, scope }],
@@ -118,7 +180,7 @@ export default function CasesPage() {
             {user?.role === "team_lead" ? t("cases.subtitle_lead") : t("cases.subtitle_vol")}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {pendingCount > 0 ? (
             <span
               className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
@@ -132,6 +194,25 @@ export default function CasesPage() {
           ) : null}
           <Button
             variant="outline"
+            type="button"
+            aria-expanded={exportOpen}
+            aria-controls="cases-export-options"
+            onClick={() => setExportOpen((v) => !v)}
+          >
+            {t("cases.export")}
+          </Button>
+          <Button render={<Link href="/cases/new" />}>
+            <Plus data-icon="inline-start" aria-hidden />
+            {t("cases.new_case")}
+          </Button>
+        </div>
+      </div>
+      {exportOpen ? (
+        <div id="cases-export-options" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 p-3">
+          <p className="w-full text-xs font-medium text-muted-foreground">{t("cases.export_options")}</p>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => {
               const params = {
                 scope,
@@ -151,6 +232,7 @@ export default function CasesPage() {
           {user?.role === "team_lead" ? (
             <Button
               variant="ghost"
+              size="sm"
               onClick={() => {
                 const params = {
                   scope,
@@ -168,17 +250,14 @@ export default function CasesPage() {
               {t("cases.export_full")}
             </Button>
           ) : null}
-          <Button render={<Link href="/cases/new" />}>
-            <Plus data-icon="inline-start" aria-hidden />
-            {t("cases.new_case")}
-          </Button>
         </div>
-      </div>
+      ) : null}
 
       <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
         <div className="relative">
           <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
+            type="search"
             value={q}
             onChange={(event) => {
               setQ(event.target.value)

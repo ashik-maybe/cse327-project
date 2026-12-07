@@ -12,6 +12,14 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -85,9 +93,24 @@ export default function CaseDetailPage() {
   const queryClient = useQueryClient()
   const [note, setNote] = useState("")
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const [deleteAttachmentTarget, setDeleteAttachmentTarget] = useState<CaseAttachment | null>(null)
   const [nextContactDraft, setNextContactDraft] = useState<string | null>(null)
   const [nowTs, setNowTs] = useState(() => Date.now())
   const attachmentInputRef = useRef<HTMLInputElement | null>(null)
+  const [backHref, setBackHref] = useState("/cases")
+
+  // Return to the originating cases-list URL (filters/page preserved by
+  // the list page in sessionStorage) when available.
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const saved = window.sessionStorage.getItem("campbridge.cases.returnTo")
+        if (saved && /^\/cases($|\?)/.test(saved)) setBackHref(saved)
+      } catch {
+        // ignore storage failures
+      }
+    })
+  }, [])
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowTs(Date.now()), 60_000)
@@ -328,7 +351,7 @@ export default function CaseDetailPage() {
     const forbidden = caseQuery.error instanceof ApiError && (caseQuery.error.status === 403 || caseQuery.error.status === 404)
     return (
       <div className="space-y-4">
-        <Button variant="ghost" size="sm" render={<Link href="/cases" />}>
+        <Button variant="ghost" size="sm" render={<Link href={backHref} />}>
           <ArrowLeft data-icon="inline-start" aria-hidden />
           {t("cases_new.back_to_cases")}
         </Button>
@@ -355,7 +378,7 @@ export default function CaseDetailPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Button variant="ghost" size="sm" className="-ml-2 mb-2" render={<Link href="/cases" />}>
+        <Button variant="ghost" size="sm" className="-ml-2 mb-2" render={<Link href={backHref} />}>
           <ArrowLeft data-icon="inline-start" aria-hidden />
           {t("cases_new.back_to_cases")}
         </Button>
@@ -623,7 +646,7 @@ export default function CaseDetailPage() {
             {attachmentsQuery.data?.map((attachment: CaseAttachment) => (
               <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{attachment.originalName}</p>
+                  <p className="truncate text-sm font-medium" title={attachment.originalName}>{attachment.originalName}</p>
                   <p className="text-xs text-muted-foreground">
                     {formatBytes(attachment.sizeBytes)} · {formatDateTime(attachment.createdAt, locale)}
                   </p>
@@ -639,16 +662,12 @@ export default function CaseDetailPage() {
                     {t("cases_detail.download")}
                   </Button>
                   <Button
-                    variant="ghost"
+                    variant="destructive"
                     size="sm"
                     className="min-h-11 min-w-11"
                     aria-label={`${t("cases_detail.delete")} ${attachment.originalName}`}
                     disabled={deleteAttachmentMutation.isPending}
-                    onClick={() => {
-                      if (window.confirm(`${t("cases_detail.delete_confirm")} "${attachment.originalName}"`)) {
-                        deleteAttachmentMutation.mutate(attachment.id)
-                      }
-                    }}
+                    onClick={() => setDeleteAttachmentTarget(attachment)}
                   >
                     <Trash data-icon="inline-start" aria-hidden />
                     {t("cases_detail.delete")}
@@ -789,6 +808,37 @@ export default function CaseDetailPage() {
           </ul>
         </CardContent>
       </Card>
+
+      <Dialog open={!!deleteAttachmentTarget} onOpenChange={(open) => { if (!open) setDeleteAttachmentTarget(null) }}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t("cases_detail.delete_attachment_title")}</DialogTitle>
+            <DialogDescription>
+              {deleteAttachmentTarget
+                ? t("cases_detail.delete_attachment_desc").replace("{name}", deleteAttachmentTarget.originalName)
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDeleteAttachmentTarget(null)}>
+              {t("action.cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleteAttachmentMutation.isPending}
+              onClick={() => {
+                if (deleteAttachmentTarget) {
+                  deleteAttachmentMutation.mutate(deleteAttachmentTarget.id)
+                  setDeleteAttachmentTarget(null)
+                }
+              }}
+            >
+              {t("cases_detail.delete_attachment_action")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

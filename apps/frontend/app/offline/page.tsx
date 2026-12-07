@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { Button } from "@/components/ui/button"
 import { useI18n } from "@/lib/i18n"
 
 export default function OfflinePage() {
@@ -11,9 +12,14 @@ export default function OfflinePage() {
       <p className="max-w-md text-sm text-muted-foreground">
         {t("offline.desc")}
       </p>
-      <Link className="text-sm font-medium underline underline-offset-4" href="/">
-        {t("offline.try_again")}
-      </Link>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Button type="button" onClick={() => window.location.reload()}>
+          {t("offline.reload")}
+        </Button>
+        <Button variant="outline" render={<Link href="/dashboard" />}>
+          {t("offline.go_dashboard")}
+        </Button>
+      </div>
     </main>
   )
 }

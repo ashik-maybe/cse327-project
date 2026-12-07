@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense } from "react"
+import { Suspense, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useForm } from "react-hook-form"
@@ -14,6 +14,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { PasswordInput } from "@/components/ui/password-input"
+import { ErrorSummary } from "@/components/error-summary"
 import { ApiError, authApi, oauthErrorKey, oauthStartUrl } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -37,6 +39,7 @@ function OAuthErrorAlert() {
 export default function RegisterPage() {
   const router = useRouter()
   const { t } = useI18n()
+  const [errorFocusKey, setErrorFocusKey] = useState(0)
 
   const registerFormSchema = baseRegisterFormSchema.refine((values) => values.password === values.confirmPassword, {
     path: ["confirmPassword"],
@@ -61,6 +64,15 @@ export default function RegisterPage() {
 
   const errorMessage =
     register.error instanceof ApiError ? register.error.message : register.error ? t("auth.register_failed") : null
+
+  const fieldErrors = [
+    form.formState.errors.name?.message ? { id: "name", message: form.formState.errors.name.message } : null,
+    form.formState.errors.email?.message ? { id: "email", message: form.formState.errors.email.message } : null,
+    form.formState.errors.password?.message ? { id: "password", message: form.formState.errors.password.message } : null,
+    form.formState.errors.confirmPassword?.message
+      ? { id: "confirmPassword", message: form.formState.errors.confirmPassword.message }
+      : null,
+  ].filter((e): e is { id: string; message: string } => Boolean(e))
 
   return (
     <Card>
@@ -104,22 +116,36 @@ export default function RegisterPage() {
               <div className="h-px flex-1 bg-border" aria-hidden="true" />
             </div>
 
+            <ErrorSummary title={t("form.fix_following")} errors={fieldErrors} focusKey={errorFocusKey} className="mb-4" />
+
             <form
               className="space-y-4"
-              onSubmit={form.handleSubmit((values) => register.mutate(values))}
+              onSubmit={form.handleSubmit(
+                (values) => {
+                  setErrorFocusKey((k) => k + 1)
+                  register.mutate(values)
+                },
+                () => {
+                  setErrorFocusKey((k) => k + 1)
+                }
+              )}
               noValidate
             >
             <div className="space-y-1.5">
-              <Label htmlFor="name">{t("auth.full_name")}</Label>
-              <Input id="name" autoComplete="name" aria-invalid={Boolean(form.formState.errors.name)} aria-describedby={form.formState.errors.name ? "name-error" : undefined} {...form.register("name")} />
+              <Label htmlFor="name">
+                {t("auth.full_name")} <span aria-hidden="true" className="text-destructive">*</span>
+              </Label>
+              <Input id="name" autoComplete="name" aria-required="true" aria-invalid={Boolean(form.formState.errors.name)} aria-describedby={form.formState.errors.name ? "name-error" : undefined} {...form.register("name")} />
               {form.formState.errors.name ? (
                 <p id="name-error" className="text-xs text-destructive">{form.formState.errors.name.message}</p>
               ) : null}
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="email">{t("auth.email")}</Label>
-              <Input id="email" type="email" autoComplete="email" aria-invalid={Boolean(form.formState.errors.email)} aria-describedby={form.formState.errors.email ? "email-error" : undefined} {...form.register("email")} />
+              <Label htmlFor="email">
+                {t("auth.email")} <span aria-hidden="true" className="text-destructive">*</span>
+              </Label>
+              <Input id="email" type="email" autoComplete="email" aria-required="true" aria-invalid={Boolean(form.formState.errors.email)} aria-describedby={form.formState.errors.email ? "email-error" : undefined} {...form.register("email")} />
               {form.formState.errors.email ? (
                 <p id="email-error" className="text-xs text-destructive">{form.formState.errors.email.message}</p>
               ) : null}
@@ -130,16 +156,20 @@ export default function RegisterPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="password">{t("auth.password")}</Label>
-              <Input id="password" type="password" autoComplete="new-password" aria-invalid={Boolean(form.formState.errors.password)} aria-describedby={form.formState.errors.password ? "password-error" : undefined} {...form.register("password")} />
+              <Label htmlFor="password">
+                {t("auth.password")} <span aria-hidden="true" className="text-destructive">*</span>
+              </Label>
+              <PasswordInput id="password" autoComplete="new-password" aria-required="true" aria-invalid={Boolean(form.formState.errors.password)} aria-describedby={form.formState.errors.password ? "password-error" : undefined} {...form.register("password")} />
               {form.formState.errors.password ? (
                 <p id="password-error" className="text-xs text-destructive">{form.formState.errors.password.message}</p>
               ) : null}
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="confirmPassword">{t("auth.confirm_password")}</Label>
-              <Input id="confirmPassword" type="password" autoComplete="new-password" aria-invalid={Boolean(form.formState.errors.confirmPassword)} aria-describedby={form.formState.errors.confirmPassword ? "confirmPassword-error" : undefined} {...form.register("confirmPassword")} />
+              <Label htmlFor="confirmPassword">
+                {t("auth.confirm_password")} <span aria-hidden="true" className="text-destructive">*</span>
+              </Label>
+              <PasswordInput id="confirmPassword" autoComplete="new-password" aria-required="true" aria-invalid={Boolean(form.formState.errors.confirmPassword)} aria-describedby={form.formState.errors.confirmPassword ? "confirmPassword-error" : undefined} {...form.register("confirmPassword")} />
               {form.formState.errors.confirmPassword ? (
                 <p id="confirmPassword-error" className="text-xs text-destructive">{form.formState.errors.confirmPassword.message}</p>
               ) : null}
