@@ -2,6 +2,7 @@ import { and, count, desc, eq, or } from "drizzle-orm";
 import { dbClient } from "../db/client";
 import { safetyReports, safetyEvents, users } from "../db/schema";
 import { AppError } from "../utils/errors";
+import { normalizeNFC, normalizeOptionalNFC } from "../utils/normalize";
 
 type User = { id: string; role: string };
 type SafetyStatus = "new" | "acknowledged" | "in_progress" | "needs_follow_up" | "resolved" | "safe";
@@ -55,7 +56,14 @@ export async function createSafetyReport(input: typeof safetyReports.$inferInser
   }
   const [record] = await dbClient
     .insert(safetyReports)
-    .values({ ...input, clientId, createdBy: user.id })
+    .values({
+      ...input,
+      anonymizedDescription: normalizeNFC(input.anonymizedDescription),
+      originalDescription: normalizeOptionalNFC(input.originalDescription),
+      approximateLocation: normalizeOptionalNFC(input.approximateLocation),
+      clientId,
+      createdBy: user.id,
+    })
     .onConflictDoNothing({ target: [safetyReports.createdBy, safetyReports.clientId] })
     .returning();
   const finalRecord = record ?? (clientId ? await findSafetyReportByClientId(clientId, user.id) : null);

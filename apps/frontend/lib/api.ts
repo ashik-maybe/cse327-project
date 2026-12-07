@@ -8,12 +8,34 @@ export const SESSION_EXPIRED_EVENT = "campbridge:session-expired"
 export class ApiError extends Error {
   code: string
   status: number
-  constructor(message: string, code: string, status: number) {
+  field?: string
+  issueCode?: string
+  constructor(message: string, code: string, status: number, field?: string, issueCode?: string) {
     super(message)
     this.name = "ApiError"
     this.code = code
     this.status = status
+    this.field = field
+    this.issueCode = issueCode
   }
+}
+
+export function apiErrorText(error: unknown, t: (key: string) => string, fallback?: string): string {
+  if (error instanceof ApiError) {
+    if (error.issueCode) {
+      const k = `validation.${error.issueCode}`
+      const v = t(k)
+      if (typeof v === "string" && v !== k) return v
+    }
+    if (error.code) {
+      const k = `errors.${error.code}`
+      const v = t(k)
+      if (typeof v === "string" && v !== k) return v
+    }
+    return error.message || fallback || "Request failed"
+  }
+  if (error instanceof Error && error.message) return error.message
+  return fallback || "Request failed"
 }
 
 type RequestOptions = {
@@ -59,11 +81,13 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   if (!res.ok) {
     const message = data?.error?.message ?? "Request failed"
     const code = data?.error?.code ?? "UNKNOWN"
+    const field = typeof data?.error?.field === "string" ? data.error.field : undefined
+    const issueCode = typeof data?.error?.issueCode === "string" ? data.error.issueCode : undefined
     // Auth endpoints handle 401 themselves (inline form errors, logged-out /me).
     if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
     }
-    throw new ApiError(message, code, res.status)
+    throw new ApiError(message, code, res.status, field, issueCode)
   }
 
   return data as T

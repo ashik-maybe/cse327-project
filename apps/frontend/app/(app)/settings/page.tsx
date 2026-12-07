@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/lib/auth"
 import { intlLocale, useI18n } from "@/lib/i18n"
-import { auditLogsApi, authApi, usersApi, type ManagedUser } from "@/lib/api"
+import { apiErrorText, auditLogsApi, authApi, usersApi, type ManagedUser } from "@/lib/api"
 import { notificationsSupported, notificationPermission, requestNotificationPermission, showLocalNotification } from "@/lib/notifications"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
@@ -138,7 +138,7 @@ export default function SettingsPage() {
     },
     onError: (err) => {
       setPasswordMessage(null)
-      setPasswordError(err instanceof Error ? err.message : t("settings.password_update_failed"))
+      setPasswordError(apiErrorText(err, t, t("settings.password_update_failed")))
     },
   })
 
@@ -356,7 +356,7 @@ export default function SettingsPage() {
                 {revokeAllMutation.isPending ? t("settings_admin.revoking") : t("settings_admin.revoke_all_sessions")}
               </Button>
             </div>
-            {revokeAllMutation.isError ? <p className="text-sm text-destructive" role="alert">{revokeAllMutation.error instanceof Error ? revokeAllMutation.error.message : t("settings_admin.revoke_sessions_error")}</p> : null}
+            {revokeAllMutation.isError ? <p className="text-sm text-destructive" role="alert">{apiErrorText(revokeAllMutation.error, t, t("settings_admin.revoke_sessions_error"))}</p> : null}
             {usersQuery.isLoading ? <LoadingState label={t("common.loading")} /> : null}
             {usersQuery.isError ? <ErrorState title={t("settings_admin.load_users_error")} description={t("common.try_again")} action={<Button size="sm" variant="outline" onClick={() => void usersQuery.refetch()}>{t("action.retry")}</Button>} /> : null}
             <ul className="space-y-2">
@@ -423,10 +423,10 @@ export default function SettingsPage() {
                 )
               })}
             </ul>
-            {roleMutation.isError ? <p className="text-sm text-destructive" role="alert">{roleMutation.error instanceof Error ? roleMutation.error.message : t("settings_admin.update_role_error")}</p> : null}
-            {disableMutation.isError ? <p className="text-sm text-destructive" role="alert">{disableMutation.error instanceof Error ? disableMutation.error.message : t("settings_admin.update_status_error")}</p> : null}
-            {resetPasswordMutation.isError ? <p className="text-sm text-destructive" role="alert">{resetPasswordMutation.error instanceof Error ? resetPasswordMutation.error.message : t("settings_admin.reset_password_error")}</p> : null}
-            {revokeSessionsMutation.isError ? <p className="text-sm text-destructive" role="alert">{revokeSessionsMutation.error instanceof Error ? revokeSessionsMutation.error.message : t("settings_admin.revoke_sessions_error")}</p> : null}
+            {roleMutation.isError ? <p className="text-sm text-destructive" role="alert">{apiErrorText(roleMutation.error, t, t("settings_admin.update_role_error"))}</p> : null}
+            {disableMutation.isError ? <p className="text-sm text-destructive" role="alert">{apiErrorText(disableMutation.error, t, t("settings_admin.update_status_error"))}</p> : null}
+            {resetPasswordMutation.isError ? <p className="text-sm text-destructive" role="alert">{apiErrorText(resetPasswordMutation.error, t, t("settings_admin.reset_password_error"))}</p> : null}
+            {revokeSessionsMutation.isError ? <p className="text-sm text-destructive" role="alert">{apiErrorText(revokeSessionsMutation.error, t, t("settings_admin.revoke_sessions_error"))}</p> : null}
           </CardContent>
         </Card>
       ) : null}

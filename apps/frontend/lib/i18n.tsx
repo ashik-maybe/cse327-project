@@ -13,6 +13,7 @@ const messages = {
     "nav.safety": "Safety",
     "nav.map": "Map",
     "nav.settings": "Settings",
+    "nav.primary_aria": "Primary navigation",
     "role.team_lead": "Team Lead",
     "role.volunteer": "Volunteer",
     "action.sign_out": "Sign out",
@@ -137,7 +138,8 @@ const messages = {
     "cases.none_yet": "No cases yet",
     "cases.none_matching_desc": "Try clearing filters or a shorter search.",
     "cases.none_yet_desc": "Log the first community request.",
-    "cases.total": "{count} case(s) · page {page}/{pages}",
+    "cases.total_one": "{count} case · page {page}/{pages}",
+    "cases.total_other": "{count} cases · page {page}/{pages}",
     "cases.previous": "Previous",
     "cases.next": "Next",
     "cases_new.back_to_cases": "Back to cases",
@@ -630,6 +632,46 @@ const messages = {
     "settings_admin.target": "Target",
     "settings_admin.system": "system",
     "settings_admin.test_notification_body": "This is a local test notification.",
+    "errors.UNAUTHORIZED": "Authentication required",
+    "errors.FORBIDDEN": "Insufficient permissions",
+    "errors.INVALID_CREDENTIALS": "Invalid credentials",
+    "errors.INVALID_ASSIGNEE": "Assignee must be a volunteer",
+    "errors.NOT_FOUND": "Not found",
+    "errors.CSRF_REJECTED": "Cross-site request rejected",
+    "errors.EMAIL_ALREADY_EXISTS": "Email is already registered",
+    "errors.CASE_CONFLICT": "Case could not be created due to a conflict",
+    "errors.SAFETY_REPORT_CONFLICT": "Safety report could not be created due to a conflict",
+    "errors.ATTACHMENT_NOT_FOUND": "Attachment not found",
+    "errors.ATTACHMENT_INVALID_TYPE": "Attachment file type is not supported",
+    "errors.ATTACHMENT_TOO_LARGE": "Attachment is too large (max 5 MB per file)",
+    "errors.ATTACHMENT_TOO_MANY": "Too many attachments for this case",
+    "errors.ATTACHMENT_REQUIRED": "Select at least one file to upload",
+    "errors.ACCOUNT_DISABLED": "Account is disabled",
+    "errors.PASSWORD_RESET_REQUIRED": "Password reset required",
+    "errors.LAST_TEAM_LEAD": "Cannot remove or disable the last active team lead",
+    "errors.SERVICE_POINT_NAME_EXISTS": "A service point with this name already exists",
+    "errors.RATE_LIMITED": "Too many requests. Please try again later.",
+    "errors.VALIDATION_ERROR": "Please check the form and try again.",
+    "errors.PARSE_ERROR": "Invalid request data.",
+    "errors.INTERNAL_ERROR": "Something went wrong. Please try again.",
+    "errors.TIMEOUT": "Request timed out. Please try again.",
+    "errors.NETWORK_ERROR": "Network unavailable. Check your connection.",
+    "errors.AI_UNAVAILABLE": "AI service is unavailable right now.",
+    "errors.AI_NOT_CONFIGURED": "AI service is not configured.",
+    "errors.AI_PROVIDER_AUTH_FAILED": "AI service authentication failed.",
+    "errors.AI_UPSTREAM_ERROR": "AI service returned an error.",
+    "errors.AI_BAD_RESPONSE": "AI service returned an invalid response.",
+    "errors.AUDIO_FORMAT_UNSUPPORTED": "This audio format is not supported.",
+    "errors.AUDIO_TRANSCRIPTION_FAILED": "Could not transcribe the audio.",
+    "validation.invalid_type": "Invalid value.",
+    "validation.too_small": "Value is too short or too small.",
+    "validation.too_big": "Value is too long or too large.",
+    "validation.invalid_string": "Invalid text value.",
+    "validation.invalid_format": "Invalid format.",
+    "validation.invalid_value": "Invalid value.",
+    "validation.invalid_enum_value": "Invalid selection.",
+    "validation.custom": "Invalid value.",
+    "validation.unrecognized_keys": "Contains unrecognized fields.",
   },
   bn: {
     "nav.dashboard": "ড্যাশবোর্ড",
@@ -637,6 +679,7 @@ const messages = {
     "nav.safety": "নিরাপত্তা",
     "nav.map": "মানচিত্র",
     "nav.settings": "সেটিংস",
+    "nav.primary_aria": "প্রধান মেনু",
     "role.team_lead": "টিম লিড",
     "role.volunteer": "স্বেচ্ছাসেবক",
     "action.sign_out": "সাইন আউট",
@@ -761,7 +804,8 @@ const messages = {
     "cases.none_yet": "এখনো কোনো কেস নেই",
     "cases.none_matching_desc": "ফিল্টার পরিষ্কার করুন বা ছোট অনুসন্ধান করুন।",
     "cases.none_yet_desc": "প্রথম কমিউনিটি অনুরোধটি লিখুন।",
-    "cases.total": "{count}টি কেস · পাতা {page}/{pages}",
+    "cases.total_one": "{count}টি কেস · পাতা {page}/{pages}",
+    "cases.total_other": "{count}টি কেস · পাতা {page}/{pages}",
     "cases.previous": "আগের",
     "cases.next": "পরের",
     "cases_new.back_to_cases": "কেসে ফিরুন",
@@ -1254,6 +1298,46 @@ const messages = {
     "settings_admin.target": "লক্ষ্য",
     "settings_admin.system": "সিস্টেম",
     "settings_admin.test_notification_body": "এটি একটি স্থানীয় পরীক্ষামূলক নোটিফিকেশন।",
+    "errors.UNAUTHORIZED": "প্রমাণীকরণ প্রয়োজন",
+    "errors.FORBIDDEN": "পর্যাপ্ত অনুমতি নেই",
+    "errors.INVALID_CREDENTIALS": "ভুল পরিচয়পত্র",
+    "errors.INVALID_ASSIGNEE": "দায়িত্বপ্রাপ্ত অবশ্যই একজন স্বেচ্ছাসেবক হতে হবে",
+    "errors.NOT_FOUND": "পাওয়া যায়নি",
+    "errors.CSRF_REJECTED": "ক্রস-সাইট অনুরোধ প্রত্যাখ্যান করা হয়েছে",
+    "errors.EMAIL_ALREADY_EXISTS": "এই ইমেইলটি ইতিমধ্যে নিবন্ধিত",
+    "errors.CASE_CONFLICT": "একটি দ্বন্দ্বের কারণে কেস তৈরি করা যায়নি",
+    "errors.SAFETY_REPORT_CONFLICT": "একটি দ্বন্দ্বের কারণে নিরাপত্তা রিপোর্ট তৈরি করা যায়নি",
+    "errors.ATTACHMENT_NOT_FOUND": "সংযুক্তি পাওয়া যায়নি",
+    "errors.ATTACHMENT_INVALID_TYPE": "এই ধরনের সংযুক্তি ফাইল সমর্থিত নয়",
+    "errors.ATTACHMENT_TOO_LARGE": "সংযুক্তি খুব বড় (প্রতি ফাইলে সর্বোচ্চ ৫ MB)",
+    "errors.ATTACHMENT_TOO_MANY": "এই কেসের জন্য সংযুক্তি খুব বেশি হয়েছে",
+    "errors.ATTACHMENT_REQUIRED": "আপলোড করতে অন্তত একটি ফাইল নির্বাচন করুন",
+    "errors.ACCOUNT_DISABLED": "অ্যাকাউন্ট নিষ্ক্রিয়",
+    "errors.PASSWORD_RESET_REQUIRED": "পাসওয়ার্ড রিসেট প্রয়োজন",
+    "errors.LAST_TEAM_LEAD": "শেষ সক্রিয় টিম লিডকে সরানো বা নিষ্ক্রিয় করা যাবে না",
+    "errors.SERVICE_POINT_NAME_EXISTS": "এই নামে একটি সেবা পয়েন্ট ইতিমধ্যে আছে",
+    "errors.RATE_LIMITED": "অনেক বেশি অনুরোধ করা হয়েছে। একটু পরে আবার চেষ্টা করুন।",
+    "errors.VALIDATION_ERROR": "ফর্মটি পরীক্ষা করে আবার চেষ্টা করুন।",
+    "errors.PARSE_ERROR": "অনুরোধের ডেটা সঠিক নয়।",
+    "errors.INTERNAL_ERROR": "কিছু ভুল হয়েছে। আবার চেষ্টা করুন।",
+    "errors.TIMEOUT": "অনুরোধের সময় শেষ হয়েছে। আবার চেষ্টা করুন।",
+    "errors.NETWORK_ERROR": "নেটওয়ার্ক অনুপলব্ধ। সংযোগ পরীক্ষা করুন।",
+    "errors.AI_UNAVAILABLE": "AI পরিষেবা এখন অনুপলব্ধ।",
+    "errors.AI_NOT_CONFIGURED": "AI পরিষেবা কনফিগার করা নেই।",
+    "errors.AI_PROVIDER_AUTH_FAILED": "AI পরিষেবার প্রমাণীকরণ ব্যর্থ হয়েছে।",
+    "errors.AI_UPSTREAM_ERROR": "AI পরিষেবা একটি ত্রুটি ফিরিয়েছে।",
+    "errors.AI_BAD_RESPONSE": "AI পরিষেবা একটি অবৈধ প্রতিক্রিয়া ফিরিয়েছে।",
+    "errors.AUDIO_FORMAT_UNSUPPORTED": "এই অডিও ফরম্যাট সমর্থিত নয়।",
+    "errors.AUDIO_TRANSCRIPTION_FAILED": "অডিও ট্রান্সক্রাইব করা যায়নি।",
+    "validation.invalid_type": "অবৈধ মান।",
+    "validation.too_small": "মানটি খুব ছোট বা খুব কম।",
+    "validation.too_big": "মানটি খুব বড় বা খুব দীর্ঘ।",
+    "validation.invalid_string": "অবৈধ পাঠ্য মান।",
+    "validation.invalid_format": "অবৈধ ফরম্যাট।",
+    "validation.invalid_value": "অবৈধ মান।",
+    "validation.invalid_enum_value": "অবৈধ নির্বাচন।",
+    "validation.custom": "অবৈধ মান।",
+    "validation.unrecognized_keys": "অচেনা ক্ষেত্র রয়েছে।",
   },
 } as const
 
@@ -1262,7 +1346,7 @@ export type MessageKey = keyof typeof messages.en
 type I18nContextValue = {
   locale: Locale
   setLocale: (locale: Locale) => void
-  t: (key: MessageKey) => string
+  t: (key: MessageKey | (string & {})) => string
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null)
@@ -1284,7 +1368,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = locale === "bn" ? "bn" : "en"
   }, [locale])
 
-  const t = (key: MessageKey) => messages[locale][key] ?? messages.en[key]
+  const t = (key: MessageKey | (string & {})) => {
+    const k = key as MessageKey
+    return (messages[locale] as Record<string, string>)[k] ?? (messages.en as Record<string, string>)[k] ?? key
+  }
 
   return <I18nContext.Provider value={{ locale, setLocale, t }}>{children}</I18nContext.Provider>
 }
@@ -1292,6 +1379,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 /** Maps the app locale ("en"|"bn") to a BCP-47 tag for Intl APIs. */
 export function intlLocale(locale: string | undefined): string {
   return locale === "bn" ? "bn-BD" : "en-US"
+}
+
+export function localizeCount(locale: string, n: number): string {
+  return new Intl.NumberFormat(intlLocale(locale)).format(n)
+}
+
+export function pluralCategory(locale: string, n: number): "one" | "other" {
+  return new Intl.PluralRules(intlLocale(locale)).select(n) === "one" ? "one" : "other"
 }
 
 export function useI18n() {

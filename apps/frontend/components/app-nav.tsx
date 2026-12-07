@@ -28,7 +28,7 @@ export function DesktopNav() {
   const pathname = usePathname()
   const { t } = useI18n()
   return (
-    <nav aria-label="Primary" className="flex flex-col gap-1">
+    <nav aria-label={t("nav.primary_aria")} className="flex flex-col gap-1">
       {navItems.map(({ href, labelKey, icon: Icon }) => {
         const active = isActive(pathname, href)
         return (
@@ -57,7 +57,7 @@ export function MobileNav() {
   const { t } = useI18n()
   return (
     <nav
-      aria-label="Primary"
+      aria-label={t("nav.primary_aria")}
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >
       <ul className="mx-auto flex max-w-lg items-stretch justify-between px-2">

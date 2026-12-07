@@ -90,4 +90,25 @@ describe("case visibility and idempotent creation", () => {
     expect(staleOnly.data.total).toBe(1);
     expect(staleOnly.data.items[0].id).toBe(overdueStale.id);
   });
+
+  test("NFC search finds case when query uses precomposed Bengali nukta form", async () => {
+    const volunteerId = await userId(VOLUNTEER);
+    // Decomposed nukta sequence: YA (U+09AF) + NUKTA (U+09BC) mixed into summary.
+    const decomposedSummary = "\u09AC\u09CD\u09AF\u09BE\u09A5\u09BE \u09AF\u09BC\u09A8\u09CD\u09A4\u09CD\u09B0\u09A3\u09BE";
+    await testDb.insert(cases).values({
+      createdBy: volunteerId,
+      summary: decomposedSummary,
+      category: "other",
+      urgency: "low",
+      status: "new",
+    });
+
+    const cookie = await login(VOLUNTEER);
+    // Precomposed query uses YYA (U+09DF); search term normalization makes it NFC-equal.
+    const precomposedQuery = "\u09DF";
+    const res = await call("GET", `/api/cases?q=${encodeURIComponent(precomposedQuery)}`, undefined, cookie);
+    expect(res.status).toBe(200);
+    expect(res.data.total).toBe(1);
+    expect(res.data.items[0].summary).toBe(decomposedSummary);
+  });
 });

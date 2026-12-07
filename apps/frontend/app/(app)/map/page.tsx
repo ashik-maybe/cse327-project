@@ -22,7 +22,7 @@ import {
   SERVICE_CATEGORY_META,
 } from "@/components/map/categories"
 import { useAuth } from "@/lib/auth"
-import { useI18n } from "@/lib/i18n"
+import { intlLocale, useI18n } from "@/lib/i18n"
 import { servicePointsApi, type ServicePointRecord } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -172,7 +172,9 @@ export default function MapPage() {
   const effectiveSelectedPointId =
     selectedPointId && visiblePoints?.some((point) => point.id === selectedPointId) ? selectedPointId : null
   const selectedPoint = visiblePoints?.find((point) => point.id === effectiveSelectedPointId) ?? null
-  const savedAtLabel = cached?.savedAt ? new Date(cached.savedAt).toLocaleString() : null
+  const savedAtLabel = cached?.savedAt
+    ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: "medium", timeStyle: "short" }).format(new Date(cached.savedAt))
+    : null
 
   const selectPoint = (id: string | null) => {
     setSelectedPointId(id)

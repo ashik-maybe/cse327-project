@@ -18,7 +18,7 @@ import { EmptyState, ErrorState, LoadingState, formatDateTime } from "@/componen
 import { StatusBadge, UrgencyBadge } from "@/components/case-badges"
 import { useAuth } from "@/lib/auth"
 import { casesApi, dashboardApi } from "@/lib/api"
-import { useI18n } from "@/lib/i18n"
+import { localizeCount, useI18n } from "@/lib/i18n"
 
 function StatCard({
   label,
@@ -28,7 +28,7 @@ function StatCard({
   href,
 }: {
   label: string
-  value: number
+  value: number | string
   icon: React.ComponentType<{ className?: string }>
   tone?: "default" | "danger" | "warning"
   href?: string
@@ -126,26 +126,26 @@ export default function DashboardPage() {
 
       {data && data.role === "volunteer" ? (
         <section aria-label={t("dashboard.aria_your_numbers")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label={t("dashboard.high_urgency")} value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
-          <StatCard label={t("dashboard.stale_cases")} value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
-          <StatCard label={t("dashboard.assigned_to_me")} value={data.assignedToMeCount} icon={UserCircleCheck} href="/cases" />
-          <StatCard label={t("dashboard.recent_cases")} value={data.recentCaseCount} icon={FolderOpen} href="/cases" />
+          <StatCard label={t("dashboard.high_urgency")} value={localizeCount(locale, data.highUrgencyCount)} icon={Warning} tone="danger" href="/cases" />
+          <StatCard label={t("dashboard.stale_cases")} value={localizeCount(locale, data.staleCaseCount)} icon={Clock} tone="warning" href="/cases" />
+          <StatCard label={t("dashboard.assigned_to_me")} value={localizeCount(locale, data.assignedToMeCount)} icon={UserCircleCheck} href="/cases" />
+          <StatCard label={t("dashboard.recent_cases")} value={localizeCount(locale, data.recentCaseCount)} icon={FolderOpen} href="/cases" />
         </section>
       ) : null}
 
       {data && data.role === "team_lead" ? (
         <section aria-label={t("dashboard.aria_team_numbers")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label={t("dashboard.high_urgency")} value={data.highUrgencyCount} icon={Warning} tone="danger" href="/cases" />
-          <StatCard label={t("dashboard.stale_cases")} value={data.staleCaseCount} icon={Clock} tone="warning" href="/cases" />
-          <StatCard label={t("dashboard.unassigned")} value={data.unassignedCount} icon={UserCircleCheck} href="/cases" />
-          <StatCard label={t("dashboard.recent_safety")} value={data.recentSafetyCount} icon={ShieldWarning} href="/safety" />
+          <StatCard label={t("dashboard.high_urgency")} value={localizeCount(locale, data.highUrgencyCount)} icon={Warning} tone="danger" href="/cases" />
+          <StatCard label={t("dashboard.stale_cases")} value={localizeCount(locale, data.staleCaseCount)} icon={Clock} tone="warning" href="/cases" />
+          <StatCard label={t("dashboard.unassigned")} value={localizeCount(locale, data.unassignedCount)} icon={UserCircleCheck} href="/cases" />
+          <StatCard label={t("dashboard.recent_safety")} value={localizeCount(locale, data.recentSafetyCount)} icon={ShieldWarning} href="/safety" />
         </section>
       ) : null}
 
       {data ? (
         <Card>
           <CardContent className="py-4 text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">{t("dashboard.handover")}</span> {data.assignedToMeUnresolvedCount ?? 0} {t("dashboard.assigned_unresolved")} · {data.overdueContactCount ?? 0} {t("dashboard.overdue_contact")} · {data.staleCaseCount ?? 0} {t("dashboard.stale_72h")}
+            <span className="font-medium text-foreground">{t("dashboard.handover")}</span> {localizeCount(locale, data.assignedToMeUnresolvedCount ?? 0)} {t("dashboard.assigned_unresolved")} · {localizeCount(locale, data.overdueContactCount ?? 0)} {t("dashboard.overdue_contact")} · {localizeCount(locale, data.staleCaseCount ?? 0)} {t("dashboard.stale_72h")}
           </CardContent>
         </Card>
       ) : null}

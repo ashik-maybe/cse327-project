@@ -17,15 +17,15 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { ApiError, aiApi, safetyApi } from "@/lib/api"
-import { useI18n } from "@/lib/i18n"
+import { apiErrorText, aiApi, safetyApi } from "@/lib/api"
+import { localizeCount, pluralCategory, useI18n } from "@/lib/i18n"
 
 type Values = z.infer<typeof createSafetySchema>
 
 export default function NewSafetyReportPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const form = useForm<Values>({
     resolver: zodResolver(createSafetySchema),
     defaultValues: { incidentType: "other", urgency: "medium", anonymizedDescription: "", storeOriginal: false },
@@ -57,12 +57,7 @@ export default function NewSafetyReportPage() {
       setAnonymizeProvider(data.provider)
     },
   })
-  const anonymizeError =
-    anonymize.error instanceof ApiError
-      ? anonymize.error.message
-      : anonymize.error
-        ? t("safety.anonymize_error")
-        : null
+  const anonymizeError = anonymize.error ? apiErrorText(anonymize.error, t, t("safety.anonymize_error")) : null
   const create = useMutation({
     mutationFn: safetyApi.create,
     onSuccess: () => {
@@ -71,7 +66,7 @@ export default function NewSafetyReportPage() {
       router.replace("/safety")
     },
   })
-  const error = create.error instanceof ApiError ? create.error.message : create.error ? t("safety.save_error") : null
+  const error = create.error ? apiErrorText(create.error, t, t("safety.save_error")) : null
 
   const safetyErrors = form.formState.errors
   const safetyErrorItems: Array<{ id: string; message: string }> = []
@@ -181,7 +176,7 @@ export default function NewSafetyReportPage() {
                 </Button>
                 {redactionCount !== null ? (
                   <span className="text-xs text-muted-foreground">
-                    {redactionCount} {redactionCount === 1 ? t("safety.redaction") : t("safety.redactions")}
+                    {localizeCount(locale, redactionCount)} {pluralCategory(locale, redactionCount) === "one" ? t("safety.redaction") : t("safety.redactions")}
                     {anonymizeProvider ? ` · ${t("safety.provider_label")}: ${anonymizeProvider}` : ""}
                   </span>
                 ) : null}

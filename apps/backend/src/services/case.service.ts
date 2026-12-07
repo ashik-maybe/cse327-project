@@ -3,6 +3,7 @@ import { cases, caseNotes, caseEvents, users } from "../db/schema";
 import { and, count, eq, getTableColumns, ilike, or, desc, lt, ne, isNotNull } from "drizzle-orm";
 import type { CreateCaseInput, UpdateCaseInput } from "@campbridge/shared";
 import { AppError } from "../utils/errors";
+import { normalizeNFC, normalizeOptionalNFC, normalizeSearchTerm } from "../utils/normalize";
 
 type User = { id: string; role: string };
 
@@ -48,7 +49,8 @@ export async function listCases(
   },
   user: User
 ) {
-  const { scope, status, urgency, category, createdBy, q, overdue, stale, page = 1, limit = 20 } = filters;
+  const { scope, status, urgency, category, createdBy, overdue, stale, page = 1, limit = 20 } = filters;
+  const q = normalizeSearchTerm(filters.q);
   const assignedTo = filters.assignedTo === "me" ? user.id : filters.assignedTo;
   const conditions = [
     accessCondition(user, scope),
@@ -80,15 +82,21 @@ export async function createCase(input: CreateCaseInput, userId: string) {
     const existing = await findCaseByClientId(clientId, userId);
     if (existing) return { case: existing, created: false };
   }
+  const values = {
+    ...input,
+    summary: normalizeNFC(input.summary),
+    description: normalizeOptionalNFC(input.description),
+    locationName: normalizeOptionalNFC(input.locationName),
+    nextContact: normalizeOptionalNFC(input.nextContact),
+    contactValue: normalizeOptionalNFC(input.contactValue),
+    clientId,
+    createdBy: userId,
+    nextContactAt: input.nextContactAt ? new Date(input.nextContactAt) : undefined,
+    clientCreatedAt: input.clientCreatedAt ? new Date(input.clientCreatedAt) : undefined,
+  };
   const [caseRecord] = await dbClient
     .insert(cases)
-    .values({
-      ...input,
-      clientId,
-      createdBy: userId,
-      nextContactAt: input.nextContactAt ? new Date(input.nextContactAt) : undefined,
-      clientCreatedAt: input.clientCreatedAt ? new Date(input.clientCreatedAt) : undefined,
-    })
+    .values(values)
     .onConflictDoNothing({ target: [cases.createdBy, cases.clientId] })
     .returning();
   if (caseRecord) {
@@ -165,16 +173,24 @@ export async function updateCase(id: string, input: UpdateCaseInput, user: User)
       assigneeName = null;
     }
   }
+  const normalizedInput: UpdateCaseInput = {
+    ...input,
+    ...(input.summary !== undefined ? { summary: normalizeNFC(input.summary) } : {}),
+    ...(input.description !== undefined ? { description: normalizeOptionalNFC(input.description) } : {}),
+    ...(input.locationName !== undefined ? { locationName: normalizeOptionalNFC(input.locationName) } : {}),
+    ...(input.nextContact !== undefined ? { nextContact: normalizeOptionalNFC(input.nextContact) } : {}),
+    ...(input.contactValue !== undefined ? { contactValue: normalizeOptionalNFC(input.contactValue) } : {}),
+  };
   const [updated] = await dbClient
     .update(cases)
     .set({
-      ...input,
+      ...normalizedInput,
       nextContactAt:
-        input.nextContactAt === undefined
+        normalizedInput.nextContactAt === undefined
           ? undefined
-          : input.nextContactAt === null
+          : normalizedInput.nextContactAt === null
             ? null
-            : new Date(input.nextContactAt),
+            : new Date(normalizedInput.nextContactAt),
       updatedAt: new Date(),
     })
     .where(eq(cases.id, id))
@@ -426,7 +442,8 @@ export async function exportCasesCsv(
 ) {
   if (mode === "full" && user.role !== "team_lead") throw new AppError("FORBIDDEN");
 
-  const { scope, status, urgency, category, createdBy, q, overdue, stale } = filters;
+  const { scope, status, urgency, category, createdBy, overdue, stale } = filters;
+  const q = normalizeSearchTerm(filters.q);
   const assignedToResolved = filters.assignedTo === "me" ? user.id : filters.assignedTo;
   const where = and(
     accessCondition(user, scope),

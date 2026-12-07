@@ -16,6 +16,17 @@ import { authContext } from "./middleware/auth";
 import { AppError, knownError } from "./utils/errors";
 import { env } from "./env";
 
+// Maps TypeBox ValueErrorType numbers (0-63) to the Zod-style issue codes
+// the frontend localizes via validation.* keys.
+function mapTypeBoxIssueCode(type: number | undefined): string {
+  if (type === undefined) return "invalid_value";
+  if ([52, 4, 44, 39, 25, 11].includes(type)) return "too_small";
+  if ([51, 2, 43, 38, 24, 10].includes(type)) return "too_big";
+  if ([49, 50, 53, 48].includes(type)) return "invalid_format";
+  if ([45, 54, 41, 27, 14, 6, 46, 35, 61, 32, 62].includes(type)) return "invalid_type";
+  return "invalid_value";
+}
+
 export const app = new Elysia()
   .use(cors({ origin: env.corsOrigin, credentials: true, allowedHeaders: ["content-type", "authorization"] }))
   .onRequest(({ request }) => {
@@ -48,7 +59,20 @@ export const app = new Elysia()
   .onError(({ code, error, set }) => {
     if (code === "VALIDATION") {
       set.status = 400;
-      return { error: { message: error.message, code: "VALIDATION_ERROR" } };
+      // Elysia ValidationError carries TypeBox detail in `valueError`
+      // ({type: numeric ValueErrorType, path: "/field/sub"}), not `issues`.
+      const valueError = (error as { valueError?: { type?: number; path?: string } }).valueError;
+      const rawPath = valueError?.path ?? "";
+      const field = rawPath ? rawPath.replace(/^\//, "").replaceAll("/", ".") : undefined;
+      const issueCode = valueError ? mapTypeBoxIssueCode(valueError.type) : undefined;
+      return {
+        error: {
+          message: error.message,
+          code: "VALIDATION_ERROR",
+          ...(field ? { field } : {}),
+          ...(issueCode ? { issueCode } : {}),
+        },
+      };
     }
     if ((code as string) === "NOT_FOUND") {
       set.status = 404;
@@ -60,7 +84,17 @@ export const app = new Elysia()
     }
     if (error instanceof ZodError) {
       set.status = 400;
-      return { error: { message: error.issues[0]?.message ?? "Invalid input", code: "VALIDATION_ERROR" } };
+      const first = error.issues[0];
+      const field = first?.path?.length ? first.path.join(".") : undefined;
+      const issueCode = first?.code;
+      return {
+        error: {
+          message: first?.message ?? "Invalid input",
+          code: "VALIDATION_ERROR",
+          ...(field ? { field } : {}),
+          ...(issueCode ? { issueCode } : {}),
+        },
+      };
     }
     if (error instanceof AppError) {
       set.status = error.status;

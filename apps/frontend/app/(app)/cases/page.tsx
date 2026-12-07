@@ -20,7 +20,7 @@ import { CategoryLabel, StatusBadge, UrgencyBadge } from "@/components/case-badg
 import { useAuth } from "@/lib/auth"
 import { casesApi, type CaseRecord } from "@/lib/api"
 import { usePendingCount } from "@/lib/offline"
-import { intlLocale, useI18n } from "@/lib/i18n"
+import { intlLocale, localizeCount, pluralCategory, useI18n } from "@/lib/i18n"
 
 const PAGE_SIZE = 10
 
@@ -386,10 +386,10 @@ export default function CasesPage() {
       {total > 0 ? (
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            {t("cases.total")
-              .replace("{count}", new Intl.NumberFormat(intlLocale(locale)).format(total))
-              .replace("{page}", new Intl.NumberFormat(intlLocale(locale)).format(page))
-              .replace("{pages}", new Intl.NumberFormat(intlLocale(locale)).format(totalPages))}
+            {t(pluralCategory(locale, total) === "one" ? "cases.total_one" : "cases.total_other")
+              .replace("{count}", localizeCount(locale, total))
+              .replace("{page}", localizeCount(locale, page))
+              .replace("{pages}", localizeCount(locale, totalPages))}
           </p>
           <div className="flex gap-1">
             <Button

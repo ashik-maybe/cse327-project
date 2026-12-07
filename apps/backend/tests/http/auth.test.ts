@@ -194,4 +194,17 @@ describe("authentication lifecycle", () => {
     });
     expect(loginAfter.status).toBe(200);
   });
+
+  test("validation errors include field and issueCode", async () => {
+    const res = await call("POST", "/api/auth/register", {
+      name: "Short Pass",
+      email: "short-pass@test.local",
+      password: "short",
+    });
+    expect(res.status).toBe(400);
+    expect(res.data.error.code).toBe("VALIDATION_ERROR");
+    expect(typeof res.data.error.issueCode).toBe("string");
+    expect(res.data.error.issueCode.length).toBeGreaterThan(0);
+    expect(res.data.error.field).toBe("password");
+  });
 });

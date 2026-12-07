@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/select"
 import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { useAuth } from "@/lib/auth"
-import { ApiError, safetyApi, usersApi, type SafetyRecord } from "@/lib/api"
+import { ApiError, apiErrorText, safetyApi, usersApi, type SafetyRecord } from "@/lib/api"
 import { intlLocale, useI18n } from "@/lib/i18n"
 
 const SAFETY_STATUSES = ["new", "acknowledged", "in_progress", "needs_follow_up", "resolved", "safe"] as const
@@ -233,7 +233,7 @@ export default function SafetyDetailPage() {
                 </label>
 
                 {updateMutation.isError ? (
-                  <Alert variant="destructive"><AlertDescription>{updateMutation.error instanceof Error ? updateMutation.error.message : t("safety_detail.update_error")}</AlertDescription></Alert>
+                  <Alert variant="destructive"><AlertDescription>{apiErrorText(updateMutation.error, t, t("safety_detail.update_error"))}</AlertDescription></Alert>
                 ) : null}
               </>
             ) : null}

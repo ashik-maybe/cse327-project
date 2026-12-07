@@ -23,10 +23,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ApiError, aiApi, casesApi, healthApi, type CaseIntakeInput, type CaseIntakeResponse } from "@/lib/api"
+import { ApiError, apiErrorText, aiApi, casesApi, healthApi, type CaseIntakeInput, type CaseIntakeResponse } from "@/lib/api"
 import { enqueueCase, newId } from "@/lib/offline"
 import { useAuth } from "@/lib/auth"
-import { useI18n } from "@/lib/i18n"
+import { intlLocale, useI18n } from "@/lib/i18n"
 import {
   MAX_AUDIO_BASE64_CHARS,
   isAudioBase64WithinLimit,
@@ -103,10 +103,12 @@ function mimeTypeFromName(name: string): string | null {
   return null
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+function formatBytes(bytes: number, locale: string): string {
+  const fmt = (value: number, maximumFractionDigits: number) =>
+    new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits }).format(value)
+  if (bytes < 1024) return `${fmt(bytes, 0)} B`
+  if (bytes < 1024 * 1024) return `${fmt(bytes / 1024, 1)} KB`
+  return `${fmt(bytes / (1024 * 1024), 2)} MB`
 }
 
 function formatDuration(ms: number): string {
@@ -183,7 +185,7 @@ export default function NewCasePage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [clientId] = useState(() => newId())
   const [coordinatesOpen, setCoordinatesOpen] = useState(false)
   const [queued, setQueued] = useState(false)
@@ -730,10 +732,7 @@ export default function NewCasePage() {
         router.replace(`/cases/${caseId}`)
       } catch (error) {
         setPendingAttachments([...remaining])
-        const message =
-          error instanceof ApiError
-            ? error.message
-            : t("cases_new.upload_failed_generic")
+        const message = apiErrorText(error, t, t("cases_new.upload_failed_generic"))
         setAttachmentUploadError(
           `${t("cases_new.upload_failed_prefix")} ${message} ${t("cases_new.upload_failed_suffix")}`,
         )
@@ -757,8 +756,7 @@ export default function NewCasePage() {
   if (caseFieldErrors.latitude) caseErrorItems.push({ id: "latitude", message: String(caseFieldErrors.latitude.message ?? "Invalid latitude") })
   if (caseFieldErrors.longitude) caseErrorItems.push({ id: "longitude", message: String(caseFieldErrors.longitude.message ?? "Invalid longitude") })
 
-  const errorMessage =
-    create.error instanceof ApiError ? create.error.message : create.error ? t("cases_new.save_case_error") : null
+  const errorMessage = create.error ? apiErrorText(create.error, t, t("cases_new.save_case_error")) : null
 
   const handleSubmit = async (values: CaseValues) => {
     if (!duplicateConfirmed) {
@@ -971,7 +969,7 @@ export default function NewCasePage() {
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   <span>{voiceAudio.name ?? t("cases_new.voice_recording_default")}</span>
                   <span>{voiceAudio.mimeType}</span>
-                  <span>{formatBytes(voiceAudio.sizeBytes)}</span>
+                  <span>{formatBytes(voiceAudio.sizeBytes, locale)}</span>
                   {typeof voiceAudio.durationMs === "number" ? <span>{formatDuration(voiceAudio.durationMs)}</span> : null}
                 </div>
                 <audio controls preload="metadata" src={voiceAudio.url} className="w-full">
@@ -1262,7 +1260,7 @@ export default function NewCasePage() {
                     <li key={`${file.name}-${file.size}-${file.lastModified}-${index}`} className="flex items-center justify-between gap-2 rounded border bg-muted/20 px-2 py-1.5 text-sm">
                       <div className="min-w-0">
                         <p className="truncate font-medium" title={file.name}>{file.name}</p>
-                        <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
+                        <p className="text-xs text-muted-foreground">{formatBytes(file.size, locale)}</p>
                       </div>
                       <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => removePendingAttachment(index)} disabled={create.isPending || attachmentUploading}>
                         {t("cases_new.remove")}

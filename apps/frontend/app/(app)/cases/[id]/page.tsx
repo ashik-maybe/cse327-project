@@ -29,7 +29,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "@/components/states"
 import { CategoryLabel, StatusBadge, UrgencyBadge } from "@/components/case-badges"
 import { useAuth } from "@/lib/auth"
-import { ApiError, aiApi, casesApi, usersApi, type CaseAttachment, type CaseEvent } from "@/lib/api"
+import { ApiError, apiErrorText, aiApi, casesApi, usersApi, type CaseAttachment, type CaseEvent } from "@/lib/api"
 import { enqueueCaseUpdate, enqueueMarkContacted, type CaseUpdatePatch } from "@/lib/offline"
 import { intlLocale, useI18n } from "@/lib/i18n"
 
@@ -56,10 +56,12 @@ function fromDateTimeLocalValue(value: string): string | null {
   return date.toISOString()
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+function formatBytes(bytes: number, locale: string): string {
+  const fmt = (value: number, maximumFractionDigits: number) =>
+    new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits }).format(value)
+  if (bytes < 1024) return `${fmt(bytes, 0)} B`
+  if (bytes < 1024 * 1024) return `${fmt(bytes / 1024, 1)} KB`
+  return `${fmt(bytes / (1024 * 1024), 2)} MB`
 }
 
 function caseEventLabel(event: CaseEvent, t: Translate): string {
@@ -328,7 +330,7 @@ export default function CaseDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["cases", id, "attachments"] })
     },
     onError: (error) => {
-      setAttachmentError(error instanceof ApiError ? error.message : t("cases_detail.upload_error_generic"))
+      setAttachmentError(apiErrorText(error, t, t("cases_detail.upload_error_generic")))
     },
   })
 
@@ -339,7 +341,7 @@ export default function CaseDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ["cases", id, "attachments"] })
     },
     onError: (error) => {
-      setAttachmentError(error instanceof ApiError ? error.message : t("cases_detail.delete_error_generic"))
+      setAttachmentError(apiErrorText(error, t, t("cases_detail.delete_error_generic")))
     },
   })
 
@@ -415,7 +417,7 @@ export default function CaseDetailPage() {
               </Select>
               {statusMutation.isError ? (
                 <p className="text-xs text-destructive" role="alert">
-                  {statusMutation.error instanceof Error ? statusMutation.error.message : t("cases_detail.status_update_error")}
+                  {apiErrorText(statusMutation.error, t, t("cases_detail.status_update_error"))}
                 </p>
               ) : null}
               {statusMutation.data?.queued === true ? (
@@ -505,7 +507,7 @@ export default function CaseDetailPage() {
                 ) : null}
                 {assignMutation.isError ? (
                   <p className="text-xs text-destructive" role="alert">
-                    {assignMutation.error instanceof Error ? assignMutation.error.message : t("cases_detail.assign_error")}
+                    {apiErrorText(assignMutation.error, t, t("cases_detail.assign_error"))}
                   </p>
                 ) : null}
                 {assignMutation.data?.queued === true ? (
@@ -550,7 +552,7 @@ export default function CaseDetailPage() {
               </div>
               {nextContactMutation.isError ? (
                 <p className="text-xs text-destructive" role="alert">
-                  {nextContactMutation.error instanceof Error ? nextContactMutation.error.message : t("cases_detail.next_contact_error")}
+                  {apiErrorText(nextContactMutation.error, t, t("cases_detail.next_contact_error"))}
                 </p>
               ) : null}
               {nextContactMutation.data?.queued === true ? (
@@ -572,7 +574,7 @@ export default function CaseDetailPage() {
               </Button>
               {markContactedMutation.isError ? (
                 <p className="text-xs text-destructive" role="alert">
-                  {markContactedMutation.error instanceof Error ? markContactedMutation.error.message : t("cases_detail.mark_error")}
+                  {apiErrorText(markContactedMutation.error, t, t("cases_detail.mark_error"))}
                 </p>
               ) : null}
               {markContactedMutation.data?.queued === true ? (
@@ -634,7 +636,7 @@ export default function CaseDetailPage() {
           {attachmentsQuery.isError ? (
             <ErrorState
               title={t("cases_detail.attachments_error")}
-              description={attachmentsQuery.error instanceof ApiError ? attachmentsQuery.error.message : t("safety_detail.timeline_error_desc")}
+              description={apiErrorText(attachmentsQuery.error, t, t("safety_detail.timeline_error_desc"))}
             />
           ) : null}
 
@@ -648,7 +650,7 @@ export default function CaseDetailPage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium" title={attachment.originalName}>{attachment.originalName}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatBytes(attachment.sizeBytes)} · {formatDateTime(attachment.createdAt, locale)}
+                    {formatBytes(attachment.sizeBytes, locale)} · {formatDateTime(attachment.createdAt, locale)}
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
@@ -708,7 +710,7 @@ export default function CaseDetailPage() {
 
             {followUpMutation.isError ? (
               <p className="text-xs text-destructive" role="alert">
-                {followUpMutation.error instanceof Error ? followUpMutation.error.message : t("cases_detail.suggestion_error")}
+                {apiErrorText(followUpMutation.error, t, t("cases_detail.suggestion_error"))}
               </p>
             ) : null}
 
@@ -752,7 +754,7 @@ export default function CaseDetailPage() {
             />
             {addNote.isError ? (
               <p className="text-xs text-destructive" role="alert">
-                {addNote.error instanceof Error ? addNote.error.message : t("cases_detail.note_error")}
+                {apiErrorText(addNote.error, t, t("cases_detail.note_error"))}
               </p>
             ) : null}
             <div className="flex justify-end">

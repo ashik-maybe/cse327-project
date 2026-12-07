@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { createSession } from "../utils/session";
 import { compare, hash } from "../utils/password";
 import { AppError } from "../utils/errors";
+import { normalizeNFC } from "../utils/normalize";
 
 export { hash, compare };
 
@@ -33,7 +34,7 @@ export const register = async (body: {
     const [user] = await dbClient
       .insert(users)
       .values({
-        name: body.name,
+        name: normalizeNFC(body.name),
         email,
         passwordHash: await hash(body.password),
         role: body.role ?? "volunteer",
