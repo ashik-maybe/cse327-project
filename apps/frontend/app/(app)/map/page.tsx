@@ -285,13 +285,14 @@ export default function MapPage() {
           })}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <label htmlFor="map-search" className="sr-only">{t("map.search_aria")}</label>
           <Input
+            id="map-search"
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t("map.search_placeholder")}
             className="w-full sm:max-w-xs"
-            aria-label={t("map.search_aria")}
           />
           <div className="flex flex-wrap items-center gap-2">
             <Button

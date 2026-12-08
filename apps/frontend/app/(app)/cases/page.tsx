@@ -255,8 +255,10 @@ export default function CasesPage() {
 
       <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
         <div className="relative">
+          <label htmlFor="cases-search" className="sr-only">{t("cases.search_aria")}</label>
           <MagnifyingGlass className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
+            id="cases-search"
             type="search"
             value={q}
             onChange={(event) => {
@@ -264,69 +266,77 @@ export default function CasesPage() {
               resetPage()
             }}
             placeholder={t("cases.search_placeholder")}
-            aria-label={t("cases.search_aria")}
             className="pl-8"
           />
         </div>
 
-        <Select
-          value={status}
-          onValueChange={(value) => {
-            setStatus(value ?? "all")
-            resetPage()
-          }}
-        >
-          <SelectTrigger className="w-full sm:w-36" aria-label={t("cases.filter_status")}>
-            <SelectValue placeholder={t("cases.filter_status")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("cases.all_statuses")}</SelectItem>
-            <SelectItem value="new">{t("status.new")}</SelectItem>
-            <SelectItem value="in_progress">{t("status.in_progress")}</SelectItem>
-            <SelectItem value="referred">{t("status.referred")}</SelectItem>
-            <SelectItem value="resolved">{t("status.resolved")}</SelectItem>
-          </SelectContent>
-        </Select>
+        <div>
+          <label id="cases-filter-status-label" htmlFor="cases-filter-status" className="sr-only">{t("cases.filter_status")}</label>
+          <Select
+            value={status}
+            onValueChange={(value) => {
+              setStatus(value ?? "all")
+              resetPage()
+            }}
+          >
+            <SelectTrigger id="cases-filter-status" aria-labelledby="cases-filter-status-label" className="w-full sm:w-36">
+              <SelectValue placeholder={t("cases.filter_status")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("cases.all_statuses")}</SelectItem>
+              <SelectItem value="new">{t("status.new")}</SelectItem>
+              <SelectItem value="in_progress">{t("status.in_progress")}</SelectItem>
+              <SelectItem value="referred">{t("status.referred")}</SelectItem>
+              <SelectItem value="resolved">{t("status.resolved")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
-        <Select
-          value={urgency}
-          onValueChange={(value) => {
-            setUrgency(value ?? "all")
-            resetPage()
-          }}
-        >
-          <SelectTrigger className="w-full sm:w-36" aria-label={t("cases.filter_urgency")}>
-            <SelectValue placeholder={t("cases.filter_urgency")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("cases.all_urgency")}</SelectItem>
-            <SelectItem value="low">{t("urgency.low")}</SelectItem>
-            <SelectItem value="medium">{t("urgency.medium")}</SelectItem>
-            <SelectItem value="high">{t("urgency.high")}</SelectItem>
-            <SelectItem value="critical">{t("urgency.critical")}</SelectItem>
-          </SelectContent>
-        </Select>
+        <div>
+          <label id="cases-filter-urgency-label" htmlFor="cases-filter-urgency" className="sr-only">{t("cases.filter_urgency")}</label>
+          <Select
+            value={urgency}
+            onValueChange={(value) => {
+              setUrgency(value ?? "all")
+              resetPage()
+            }}
+          >
+            <SelectTrigger id="cases-filter-urgency" aria-labelledby="cases-filter-urgency-label" className="w-full sm:w-36">
+              <SelectValue placeholder={t("cases.filter_urgency")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("cases.all_urgency")}</SelectItem>
+              <SelectItem value="low">{t("urgency.low")}</SelectItem>
+              <SelectItem value="medium">{t("urgency.medium")}</SelectItem>
+              <SelectItem value="high">{t("urgency.high")}</SelectItem>
+              <SelectItem value="critical">{t("urgency.critical")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
-        <Select
-          value={category}
-          onValueChange={(value) => {
-            setCategory(value ?? "all")
-            resetPage()
-          }}
-        >
-          <SelectTrigger className="w-full sm:w-36" aria-label={t("cases.filter_category")}>
-            <SelectValue placeholder={t("cases.filter_category")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("cases.all_categories")}</SelectItem>
-            <SelectItem value="shelter">{t("category.shelter")}</SelectItem>
-            <SelectItem value="protection">{t("category.protection")}</SelectItem>
-            <SelectItem value="food">{t("category.food")}</SelectItem>
-            <SelectItem value="wash">{t("category.wash")}</SelectItem>
-            <SelectItem value="health">{t("category.health")}</SelectItem>
-            <SelectItem value="other">{t("category.other")}</SelectItem>
-          </SelectContent>
-        </Select>
+        <div>
+          <label id="cases-filter-category-label" htmlFor="cases-filter-category" className="sr-only">{t("cases.filter_category")}</label>
+          <Select
+            value={category}
+            onValueChange={(value) => {
+              setCategory(value ?? "all")
+              resetPage()
+            }}
+          >
+            <SelectTrigger id="cases-filter-category" aria-labelledby="cases-filter-category-label" className="w-full sm:w-36">
+              <SelectValue placeholder={t("cases.filter_category")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("cases.all_categories")}</SelectItem>
+              <SelectItem value="shelter">{t("category.shelter")}</SelectItem>
+              <SelectItem value="protection">{t("category.protection")}</SelectItem>
+              <SelectItem value="food">{t("category.food")}</SelectItem>
+              <SelectItem value="wash">{t("category.wash")}</SelectItem>
+              <SelectItem value="health">{t("category.health")}</SelectItem>
+              <SelectItem value="other">{t("category.other")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2">

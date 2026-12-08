@@ -36,7 +36,7 @@ function CardTitle({
   className,
   as: Tag = "h2",
   ...props
-}: React.ComponentProps<"h2"> & { as?: "h2" | "span" }) {
+}: React.ComponentProps<"h2"> & { as?: "h2" | "h3" | "span" }) {
   return (
     <Tag
       data-slot="card-title"

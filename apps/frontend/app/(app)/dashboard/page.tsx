@@ -35,20 +35,20 @@ function StatCard({
 }) {
   const toneClass =
     tone === "danger"
-      ? "text-destructive"
+      ? "bg-destructive/10 text-destructive"
       : tone === "warning"
-        ? "text-warning"
-        : "text-primary"
+        ? "bg-warning/10 text-warning"
+        : "bg-primary/10 text-primary"
 
   const content = (
-    <Card className={href ? "transition-colors hover:bg-muted/50" : undefined}>
-      <CardContent className="flex items-center justify-between gap-3 py-4">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-        </div>
-        <div className={`rounded-xl bg-muted/60 p-2.5 ${toneClass}`}>
+    <Card className={href ? "h-full transition-colors hover:bg-muted/50" : "h-full"}>
+      <CardContent className="flex items-center gap-3 py-4">
+        <div className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${toneClass}`}>
           <Icon className="size-5" aria-hidden />
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-muted-foreground">{label}</p>
+          <p className="mt-0.5 text-2xl font-semibold leading-none tabular-nums">{value}</p>
         </div>
       </CardContent>
     </Card>
@@ -56,7 +56,7 @@ function StatCard({
 
   if (href) {
     return (
-      <Link href={href} className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <Link href={href} className="block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         {content}
       </Link>
     )
@@ -95,18 +95,18 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      <section aria-label={t("dashboard.aria_quick_actions")} className="grid grid-cols-3 gap-2 sm:max-w-xl">
-        <Button variant="outline" className="h-auto flex-col gap-1.5 py-3" render={<Link href="/cases/new" />}>
-          <Plus className="size-5" aria-hidden />
-          <span className="text-xs font-medium">{t("dashboard.new_case")}</span>
+      <section aria-label={t("dashboard.aria_quick_actions")} className="grid grid-cols-1 gap-2 min-[560px]:grid-cols-3 sm:max-w-xl">
+        <Button variant="outline" className="h-auto min-h-11 w-full justify-center gap-2 px-3 py-2" render={<Link href="/cases/new" />}>
+          <Plus className="size-4" aria-hidden />
+          <span className="text-sm font-medium">{t("dashboard.new_case")}</span>
         </Button>
-        <Button variant="outline" className="h-auto flex-col gap-1.5 py-3" render={<Link href="/safety/new" />}>
-          <ShieldWarning className="size-5" aria-hidden />
-          <span className="text-xs font-medium">{t("dashboard.safety_report")}</span>
+        <Button variant="outline" className="h-auto min-h-11 w-full justify-center gap-2 px-3 py-2" render={<Link href="/safety/new" />}>
+          <ShieldWarning className="size-4" aria-hidden />
+          <span className="text-sm font-medium">{t("dashboard.safety_report")}</span>
         </Button>
-        <Button variant="outline" className="h-auto flex-col gap-1.5 py-3" render={<Link href="/map" />}>
-          <MapTrifold className="size-5" aria-hidden />
-          <span className="text-xs font-medium">{t("dashboard.open_map")}</span>
+        <Button variant="outline" className="h-auto min-h-11 w-full justify-center gap-2 px-3 py-2" render={<Link href="/map" />}>
+          <MapTrifold className="size-4" aria-hidden />
+          <span className="text-sm font-medium">{t("dashboard.open_map")}</span>
         </Button>
       </section>
 

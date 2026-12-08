@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { safetyApi, type SafetyRecord } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
@@ -26,6 +27,11 @@ export default function SafetyPage() {
   const { t, locale } = useI18n()
   const isLead = user?.role === "team_lead"
   const queryClient = useQueryClient()
+  const [pendingSafetyIds, setPendingSafetyIds] = useState<string[]>([])
+  const markSafetyPending = (id: string) =>
+    setPendingSafetyIds((current) => (current.includes(id) ? current : [...current, id]))
+  const clearSafetyPending = (id: string) =>
+    setPendingSafetyIds((current) => current.filter((pendingId) => pendingId !== id))
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["safety", "reports"],
     queryFn: () => safetyApi.list({}).then((r) => r.items),
@@ -34,18 +40,30 @@ export default function SafetyPage() {
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: SafetyRecord["status"] }) =>
       safetyApi.updateStatus(id, status),
+    onMutate: ({ id }) => {
+      markSafetyPending(id)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["safety"] })
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
+    },
+    onSettled: (_data, _error, variables) => {
+      if (variables) clearSafetyPending(variables.id)
     },
   })
 
   const quickAction = useMutation({
     mutationFn: ({ id, input }: { id: string; input: { status?: SafetyRecord["status"]; needsFollowUp?: boolean } }) =>
       safetyApi.update(id, input),
+    onMutate: ({ id }) => {
+      markSafetyPending(id)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["safety"] })
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "summary"] })
+    },
+    onSettled: (_data, _error, variables) => {
+      if (variables) clearSafetyPending(variables.id)
     },
   })
 
@@ -92,8 +110,10 @@ export default function SafetyPage() {
 
       {data && data.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.map((report) => (
-            <Card key={report.id} className="border-dashed border-muted/30">
+          {data.map((report) => {
+            const rowPending = pendingSafetyIds.includes(report.id)
+            return (
+            <Card key={report.id} className="border-dashed border-muted/30" aria-busy={rowPending}>
               <CardContent className="p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-1">
@@ -115,7 +135,7 @@ export default function SafetyPage() {
                         updateStatus.mutate({ id: report.id, status: value as SafetyRecord["status"] })
                       }}
                     >
-                      <SelectTrigger aria-label={t("safety.report_status_aria")} className="w-full" disabled={updateStatus.isPending || quickAction.isPending}>
+                      <SelectTrigger aria-label={t("safety.report_status_aria")} className="w-full" disabled={rowPending}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -127,14 +147,15 @@ export default function SafetyPage() {
                       </SelectContent>
                     </Select>
                     <div className="flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" className="min-h-11" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "safe", needsFollowUp: false } })}>{t("safety.mark_safe")}</Button>
-                      <Button size="sm" variant="outline" className="min-h-11" disabled={quickAction.isPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "needs_follow_up", needsFollowUp: true } })}>{t("safety.needs_follow_up")}</Button>
+                      <Button size="sm" variant="outline" className="min-h-11" disabled={rowPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "safe", needsFollowUp: false } })}>{t("safety.mark_safe")}</Button>
+                      <Button size="sm" variant="outline" className="min-h-11" disabled={rowPending} onClick={() => quickAction.mutate({ id: report.id, input: { status: "needs_follow_up", needsFollowUp: true } })}>{t("safety.needs_follow_up")}</Button>
                     </div>
                   </div>
                 ) : null}
               </CardContent>
             </Card>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

@@ -197,6 +197,23 @@ export default function NewCasePage() {
   const [aiIntakeOpen, setAiIntakeOpen] = useState(false)
   const [submitAttempt, setSubmitAttempt] = useState(0)
   const draftRestoredRef = useRef(false)
+  const draftSnapshotRef = useRef<string>(
+    JSON.stringify({
+      banglaText: "",
+      summary: "",
+      description: "",
+      locationName: "",
+      nextContact: "",
+      contactValue: "",
+    }),
+  )
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)")
+    if (!mq.matches) return
+    const timer = window.setTimeout(() => setAiIntakeOpen(true), 0)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle")
   const [voiceError, setVoiceError] = useState<string | null>(null)
@@ -255,6 +272,15 @@ export default function NewCasePage() {
         const raw = window.localStorage.getItem("campbridge.draft.case-new.v1")
         if (!raw) return
         const parsed = JSON.parse(raw) as Partial<Record<string, unknown>>
+        const restored = {
+          banglaText: typeof parsed.banglaText === "string" ? parsed.banglaText : "",
+          summary: typeof parsed.summary === "string" ? parsed.summary : "",
+          description: typeof parsed.description === "string" ? parsed.description : "",
+          locationName: typeof parsed.locationName === "string" ? parsed.locationName : "",
+          nextContact: typeof parsed.nextContact === "string" ? parsed.nextContact : "",
+          contactValue: typeof parsed.contactValue === "string" ? parsed.contactValue : "",
+        }
+        draftSnapshotRef.current = JSON.stringify(restored)
         if (typeof parsed.banglaText === "string") setBanglaText(parsed.banglaText)
         if (typeof parsed.summary === "string") form.setValue("summary", parsed.summary, { shouldValidate: false })
         if (typeof parsed.description === "string") form.setValue("description", parsed.description, { shouldValidate: false })
@@ -268,19 +294,19 @@ export default function NewCasePage() {
   }, [form])
 
   useEffect(() => {
+    const serialized = JSON.stringify({
+      banglaText,
+      summary: watchedSummary,
+      description: watchedDescription,
+      locationName: watchedLocationName,
+      nextContact: watchedNextContact,
+      contactValue: watchedContactValue,
+    })
+    if (serialized === draftSnapshotRef.current) return
     const timer = window.setTimeout(() => {
       try {
-        window.localStorage.setItem(
-          "campbridge.draft.case-new.v1",
-          JSON.stringify({
-            banglaText,
-            summary: watchedSummary,
-            description: watchedDescription,
-            locationName: watchedLocationName,
-            nextContact: watchedNextContact,
-            contactValue: watchedContactValue,
-          }),
-        )
+        window.localStorage.setItem("campbridge.draft.case-new.v1", serialized)
+        draftSnapshotRef.current = serialized
       } catch {
         // ignore storage failures
       }

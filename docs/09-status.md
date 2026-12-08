@@ -70,3 +70,7 @@ All eight milestones are implemented on `shared`.
 - Some route handlers still use `any` for Elysia's derived user because the
   standalone route plugins cannot infer the global derive; request bodies and
   query parameters are typed schemas.
+- Map markers use 44px hit areas (Commit 1 a11y), which overlap more in dense
+  clusters; accepted tradeoff mitigated by the list + keyboard access in the map
+  page. Revisit with clustering (e.g. markercluster) only if real field density
+  warrants the dependency.
