@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next"
+import { cookies } from "next/headers"
 import { Geist_Mono, IBM_Plex_Sans, Noto_Sans_Bengali, Source_Sans_3 } from "next/font/google"
 
 import "./globals.css"
@@ -33,14 +34,18 @@ const fontMono = Geist_Mono({
   variable: "--font-mono",
 })
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const cookieStore = await cookies()
+  const cookieLocale = cookieStore.get("campbridge.locale")?.value
+  const initialLocale = cookieLocale === "bn" || cookieLocale === "en" ? cookieLocale : undefined
+
   return (
     <html
-      lang="en"
+      lang={initialLocale ?? "en"}
       suppressHydrationWarning
       className={cn("antialiased", fontMono.variable, "font-sans", ibmPlexSans.variable, sourceSans3Heading.variable, fontBengali.variable)}
     >
@@ -53,7 +58,7 @@ export default function RootLayout({
           }}
         />
         <ThemeProvider>
-          <I18nProvider>
+          <I18nProvider initialLocale={initialLocale}>
             <Providers>{children}</Providers>
           </I18nProvider>
         </ThemeProvider>

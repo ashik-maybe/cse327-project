@@ -158,13 +158,28 @@ export default function ServiceMap({ points, selectedPointId, onSelect, userLoca
               {typeof distanceById[point.id] === "number" ? <p>{formatDistanceKm(distanceById[point.id])} {t("map.away")}</p> : null}
               <p className="text-xs">{coordinateText(point)}</p>
               <div className="flex flex-wrap gap-x-2 gap-y-1">
-                <a href={directionsUrl(point)} target="_blank" rel="noreferrer">
+                <a
+                  href={directionsUrl(point)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
                   Google Maps
                 </a>
-                <a href={appleMapsDirectionsUrl(point)} target="_blank" rel="noreferrer">
+                <a
+                  href={appleMapsDirectionsUrl(point)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
                   Apple Maps
                 </a>
-                <a href={osmDirectionsUrl(point)} target="_blank" rel="noreferrer">
+                <a
+                  href={osmDirectionsUrl(point)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
                   OpenStreetMap
                 </a>
               </div>

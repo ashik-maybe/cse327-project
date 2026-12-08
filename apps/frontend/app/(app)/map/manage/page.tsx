@@ -255,7 +255,7 @@ export default function ManageMapPage() {
                   {geoLoading ? t("map_manage.locating") : t("map_manage.use_gps")}
                 </Button>
               </div>
-              {geoError ? <p className="text-xs text-destructive">{geoError}</p> : null}
+              {geoError ? <p role="alert" className="text-xs text-destructive">{geoError}</p> : null}
             </div>
             <div className="space-y-1">
               <Label htmlFor="latitude">{t("map_manage.latitude")}</Label>

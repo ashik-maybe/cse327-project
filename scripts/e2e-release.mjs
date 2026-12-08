@@ -95,7 +95,7 @@ async function main() {
   });
   const caseId = created.body?.case?.id || created.body?.id;
   assert(caseId, "create case did not return case id");
-  assert(created.body?.case?.created === true, "create case did not report created=true");
+  assert(created.body?.created === true, "create case did not report created=true");
   assert(created.body?.case?.summary === "E2E proof case", "created case summary mismatch");
 
   const listed = await req("list cases", "GET", "/api/cases?scope=mine&limit=5", { jar: volJar, expect: [200] });

@@ -81,7 +81,7 @@ export default function RegisterPage() {
         <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-primary/10">
           <FirstAid className="size-5 text-primary" aria-hidden />
         </div>
-        <CardTitle className="text-xl">{t("auth.register_title")}</CardTitle>
+        <CardTitle as="span" className="text-xl">{t("auth.register_title")}</CardTitle>
         <CardDescription>{t("auth.register_desc")}</CardDescription>
       </CardHeader>
       <CardContent>

@@ -752,7 +752,7 @@ const messages = {
     "dashboard.my_dashboard": "আমার ড্যাশবোর্ড",
     "dashboard.team_subtitle": "কিউ মনিটর করুন এবং জরুরি কেস এগিয়ে নিন।",
     "dashboard.my_subtitle": "আপনার নির্ধারিত কাজ এবং সাম্প্রতিক কমিউনিটি অনুরোধ।",
-    "dashboard.stale_note": "পুরোনো = ৭২ ঘণ্টা · উচ্চ জরুরি মানে অমীমাংসিত high + critical",
+    "dashboard.stale_note": "পুরোনো = ৭২ ঘণ্টা · উচ্চ জরুরি মানে অমীমাংসিত উচ্চ + সঙ্কটপূর্ণ",
     "dashboard.new_case": "নতুন কেস",
     "dashboard.safety_report": "নিরাপত্তা রিপোর্ট",
     "dashboard.open_map": "মানচিত্র খুলুন",
@@ -1351,8 +1351,15 @@ type I18nContextValue = {
 
 const I18nContext = createContext<I18nContextValue | null>(null)
 
-export function I18nProvider({ children }: { children: ReactNode }) {
+export function I18nProvider({
+  children,
+  initialLocale,
+}: {
+  children: ReactNode
+  initialLocale?: Locale
+}) {
   const [locale, setLocaleState] = useState<Locale>(() => {
+    if (initialLocale === "bn" || initialLocale === "en") return initialLocale
     if (typeof window === "undefined") return "en"
     const stored = window.localStorage.getItem(STORAGE_KEY)
     return stored === "bn" ? "bn" : "en"
@@ -1361,11 +1368,17 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const setLocale = (next: Locale) => {
     setLocaleState(next)
     window.localStorage.setItem(STORAGE_KEY, next)
+    const secure = window.location.protocol === "https:" ? "; Secure" : ""
+    document.cookie = `campbridge.locale=${next}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
     document.documentElement.lang = next === "bn" ? "bn" : "en"
   }
 
   useEffect(() => {
     document.documentElement.lang = locale === "bn" ? "bn" : "en"
+    // Backfill the SSR locale cookie for pre-cookie localStorage users so
+    // the next server render matches this locale (no hydration mismatch).
+    const secure = window.location.protocol === "https:" ? "; Secure" : ""
+    document.cookie = `campbridge.locale=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
   }, [locale])
 
   const t = (key: MessageKey | (string & {})) => {
