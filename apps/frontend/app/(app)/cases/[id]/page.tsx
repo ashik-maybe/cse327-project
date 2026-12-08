@@ -406,7 +406,11 @@ export default function CaseDetailPage() {
                 }}
               >
                 <SelectTrigger id="status" className="w-full">
-                  <SelectValue />
+                  <SelectValue>
+                    {["new", "in_progress", "referred", "resolved"].includes(item.status)
+                      ? t(`status.${item.status}`)
+                      : item.status}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="new">{t("status.new")}</SelectItem>
@@ -489,7 +493,15 @@ export default function CaseDetailPage() {
                   disabled={assignMutation.isPending}
                 >
                   <SelectTrigger id="assignee" className="w-full">
-                    <SelectValue />
+                    <SelectValue>
+                      {(() => {
+                        const value = item.assignedTo ?? "unassigned"
+                        if (value === "unassigned") return t("safety_detail.unassigned")
+                        return volunteersQuery.data?.find((volunteer) => volunteer.id === value)?.name
+                          ?? item.assigneeName
+                          ?? value.slice(0, 8)
+                      })()}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="unassigned">{t("safety_detail.unassigned")}</SelectItem>

@@ -378,7 +378,9 @@ export default function SettingsPage() {
                       <div className="flex items-center gap-2">
                         <Select value={value} onValueChange={(v) => v && setDraftRoles((prev) => ({ ...prev, [u.id]: v as ManagedUser["role"] }))}>
                           <SelectTrigger className="w-36" aria-label={t("settings_admin.role_for").replace("{name}", u.name)}>
-                            <SelectValue />
+                            <SelectValue>
+                              {value === "volunteer" || value === "team_lead" ? t(`role.${value}`) : value}
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="volunteer">{t("role.volunteer")}</SelectItem>

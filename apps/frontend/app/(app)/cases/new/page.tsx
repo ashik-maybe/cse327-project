@@ -1149,7 +1149,9 @@ export default function NewCasePage() {
                   onValueChange={(value) => { if (value) form.setValue("category", value as CaseValues["category"], { shouldValidate: true }) }}
                 >
                   <SelectTrigger id="category" className="w-full" aria-required="true">
-                    <SelectValue />
+                    <SelectValue>
+                      {({ shelter: t("category.shelter"), protection: t("category.protection"), food: t("category.food"), wash: t("category.wash"), health: t("category.health"), other: t("category.other") } as Record<string, string>)[category ?? ""] ?? category}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="shelter">{t("category.shelter")}</SelectItem>
@@ -1169,7 +1171,9 @@ export default function NewCasePage() {
                   onValueChange={(value) => { if (value) form.setValue("urgency", value as CaseValues["urgency"], { shouldValidate: true }) }}
                 >
                   <SelectTrigger id="urgency" className="w-full" aria-required="true">
-                    <SelectValue />
+                    <SelectValue>
+                      {({ low: t("urgency.low"), medium: t("urgency.medium"), high: t("urgency.high"), critical: t("urgency.critical") } as Record<string, string>)[urgency ?? ""] ?? urgency}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="low">{t("urgency.low")}</SelectItem>
@@ -1220,7 +1224,9 @@ export default function NewCasePage() {
                   onValueChange={(value) => value && form.setValue("contactChannel", value as CaseValues["contactChannel"], { shouldValidate: true })}
                 >
                   <SelectTrigger id="contactChannel" className="w-full">
-                    <SelectValue placeholder={t("cases_new.contact_none")} />
+                    <SelectValue placeholder={t("cases_new.contact_none")}>
+                      {({ none: t("cases_new.contact_none"), phone: t("cases_new.contact_phone"), whatsapp: t("cases_new.contact_whatsapp"), other: t("cases_new.contact_other") } as Record<string, string>)[contactChannel] ?? contactChannel}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">{t("cases_new.contact_none")}</SelectItem>

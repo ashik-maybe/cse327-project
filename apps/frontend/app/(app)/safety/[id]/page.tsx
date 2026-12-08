@@ -193,7 +193,13 @@ export default function SafetyDetailPage() {
                     disabled={updateMutation.isPending}
                     onValueChange={(value) => value && updateMutation.mutate({ status: value as SafetyRecord["status"] })}
                   >
-                    <SelectTrigger id="safety-status" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="safety-status" className="w-full">
+                      <SelectValue>
+                        {SAFETY_STATUSES.includes(report.status as (typeof SAFETY_STATUSES)[number])
+                          ? t(`status.${report.status}`)
+                          : report.status}
+                      </SelectValue>
+                    </SelectTrigger>
                     <SelectContent>
                       {SAFETY_STATUSES.map((status) => (
                         <SelectItem key={status} value={status}>{t(`status.${status}`)}</SelectItem>
@@ -212,7 +218,15 @@ export default function SafetyDetailPage() {
                       updateMutation.mutate({ assignedTo: value === "unassigned" ? null : value })
                     }}
                   >
-                    <SelectTrigger id="safety-assignee" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="safety-assignee" className="w-full">
+                      <SelectValue>
+                        {(report.assignedTo ?? "unassigned") === "unassigned"
+                          ? t("safety_detail.unassigned")
+                          : (volunteersQuery.data?.find((v) => v.id === report.assignedTo)?.name
+                              ?? assigneeName
+                              ?? report.assignedTo?.slice(0, 8))}
+                      </SelectValue>
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="unassigned">{t("safety_detail.unassigned")}</SelectItem>
                       {volunteersQuery.data?.map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}

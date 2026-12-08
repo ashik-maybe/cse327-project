@@ -280,7 +280,13 @@ export default function CasesPage() {
             }}
           >
             <SelectTrigger id="cases-filter-status" aria-labelledby="cases-filter-status-label" className="w-full sm:w-36">
-              <SelectValue placeholder={t("cases.filter_status")} />
+              <SelectValue placeholder={t("cases.filter_status")}>
+                {status === "all"
+                  ? t("cases.all_statuses")
+                  : ["new", "in_progress", "referred", "resolved"].includes(status)
+                    ? t(`status.${status}`)
+                    : status}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t("cases.all_statuses")}</SelectItem>
@@ -302,7 +308,13 @@ export default function CasesPage() {
             }}
           >
             <SelectTrigger id="cases-filter-urgency" aria-labelledby="cases-filter-urgency-label" className="w-full sm:w-36">
-              <SelectValue placeholder={t("cases.filter_urgency")} />
+              <SelectValue placeholder={t("cases.filter_urgency")}>
+                {urgency === "all"
+                  ? t("cases.all_urgency")
+                  : ["low", "medium", "high", "critical"].includes(urgency)
+                    ? t(`urgency.${urgency}`)
+                    : urgency}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t("cases.all_urgency")}</SelectItem>
@@ -324,7 +336,13 @@ export default function CasesPage() {
             }}
           >
             <SelectTrigger id="cases-filter-category" aria-labelledby="cases-filter-category-label" className="w-full sm:w-36">
-              <SelectValue placeholder={t("cases.filter_category")} />
+              <SelectValue placeholder={t("cases.filter_category")}>
+                {category === "all"
+                  ? t("cases.all_categories")
+                  : ["shelter", "protection", "food", "wash", "health", "other"].includes(category)
+                    ? t(`category.${category}`)
+                    : category}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t("cases.all_categories")}</SelectItem>

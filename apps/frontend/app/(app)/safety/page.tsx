@@ -136,7 +136,11 @@ export default function SafetyPage() {
                       }}
                     >
                       <SelectTrigger aria-label={t("safety.report_status_aria")} className="w-full" disabled={rowPending}>
-                        <SelectValue />
+                        <SelectValue>
+                          {SAFETY_STATUSES.includes(report.status as (typeof SAFETY_STATUSES)[number])
+                            ? t(`status.${report.status}`)
+                            : report.status}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
                         {SAFETY_STATUSES.map((status) => (

@@ -79,6 +79,9 @@ export default function NewSafetyReportPage() {
   if (consentError && !safetyErrors.originalDescription) {
     safetyErrorItems.push({ id: "sourceText", message: consentError })
   }
+  if (safetyErrors.occurredAt) {
+    safetyErrorItems.push({ id: "occurredAt", message: String(safetyErrors.occurredAt.message ?? "Invalid date and time") })
+  }
 
   const handleSubmit = (values: Values) => {
     setConsentError(null)
@@ -134,7 +137,11 @@ export default function NewSafetyReportPage() {
             <div className="space-y-1.5">
               <Label htmlFor="incidentType">{t("safety.incident_type")} <span aria-hidden="true" className="text-destructive">*</span></Label>
               <Select value={incidentType} onValueChange={(value) => { if (value) form.setValue("incidentType", value as Values["incidentType"], { shouldValidate: true }) }}>
-                <SelectTrigger id="incidentType" aria-required="true"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="incidentType" aria-required="true">
+                  <SelectValue>
+                    {({ threat: t("safety.type_threat"), harassment: t("safety.type_harassment"), other: t("safety.type_other") } as Record<string, string>)[incidentType ?? ""] ?? incidentType}
+                  </SelectValue>
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="threat">{t("safety.type_threat")}</SelectItem>
                   <SelectItem value="harassment">{t("safety.type_harassment")}</SelectItem>
@@ -145,7 +152,11 @@ export default function NewSafetyReportPage() {
             <div className="space-y-1.5">
               <Label htmlFor="urgency">{t("safety.urgency_label")} <span aria-hidden="true" className="text-destructive">*</span></Label>
               <Select value={urgency} onValueChange={(value) => { if (value) form.setValue("urgency", value as Values["urgency"], { shouldValidate: true }) }}>
-                <SelectTrigger id="urgency" aria-required="true"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="urgency" aria-required="true">
+                  <SelectValue>
+                    {({ low: t("urgency.low"), medium: t("urgency.medium"), high: t("urgency.high"), critical: t("urgency.critical") } as Record<string, string>)[urgency ?? ""] ?? urgency}
+                  </SelectValue>
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="low">{t("urgency.low")}</SelectItem>
                   <SelectItem value="medium">{t("urgency.medium")}</SelectItem>
@@ -216,7 +227,20 @@ export default function NewSafetyReportPage() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="occurredAt">{t("safety.occurred_at")}</Label>
-              <Input id="occurredAt" type="datetime-local" {...form.register("occurredAt")} />
+              <Input
+                id="occurredAt"
+                type="datetime-local"
+                aria-invalid={Boolean(form.formState.errors.occurredAt)}
+                aria-describedby={form.formState.errors.occurredAt ? "occurredAt-error" : undefined}
+                {...form.register("occurredAt", {
+                  setValueAs: (v) => {
+                    if (v === "" || v == null) return undefined
+                    const d = new Date(v)
+                    return Number.isNaN(d.getTime()) ? v : d.toISOString()
+                  },
+                })}
+              />
+              {form.formState.errors.occurredAt ? <p id="occurredAt-error" className="text-xs text-destructive" role="alert">{String(form.formState.errors.occurredAt.message ?? "Invalid date and time")}</p> : null}
             </div>
             {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
             <Button type="submit" disabled={create.isPending}>{create.isPending ? t("safety.saving") : t("safety.submit")}</Button>

@@ -223,7 +223,11 @@ export default function ManageMapPage() {
               <Label htmlFor="category">{t("map_manage.category")}</Label>
               <Select value={form.category} onValueChange={(value) => value && setForm({ ...form, category: value as ServiceCategory })}>
                 <SelectTrigger id="category" className="w-full">
-                  <SelectValue />
+                  <SelectValue>
+                    {Object.keys(SERVICE_CATEGORY_META).includes(form.category)
+                      ? categoryLabel(form.category, locale)
+                      : form.category}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {Object.keys(SERVICE_CATEGORY_META).map((key) => (
@@ -306,7 +310,13 @@ export default function ManageMapPage() {
                 <Label htmlFor="active">{t("map_manage.status")}</Label>
                 <Select value={form.active} onValueChange={(value) => value && setForm({ ...form, active: value })}>
                   <SelectTrigger id="active" className="w-full">
-                    <SelectValue />
+                    <SelectValue>
+                      {form.active === "active"
+                        ? t("map_manage.active")
+                        : form.active === "inactive"
+                          ? t("map_manage.inactive")
+                          : form.active}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="active">{t("map_manage.active")}</SelectItem>
