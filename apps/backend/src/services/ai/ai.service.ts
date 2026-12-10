@@ -6,6 +6,7 @@ import {
 import {
   classifyRemoteError,
   followUpWithRemote,
+  hasAudioCapableConfig,
   hasRemoteConfig,
   intakeAudioWithRemote,
   intakeWithRemote,
@@ -107,7 +108,9 @@ export async function caseIntake(input: CaseIntakeInput) {
     }
 
     assertRemoteModeConfigured();
-    if (!hasRemoteConfig()) throw new Error("AUDIO_REQUIRES_AI");
+    // Local tier is text-only; without an audio-capable (cloud) tier there
+    // is no audio endpoint to call — same error as the unconfigured case.
+    if (!hasAudioCapableConfig()) throw new Error("AUDIO_REQUIRES_AI");
     try {
       const result = await intakeAudioWithRemote(input.audioBase64, input.audioMimeType ?? "audio/wav");
       return {

@@ -37,6 +37,8 @@ ${wrapNote(text)}`;
 
 export const anonymizeCleanupPrompt = (redactedText: string) => `You are a privacy assistant. The following text was already redacted with regex (replacements are marked [REDACTED]).
 Remove any remaining personally identifiable information (names, phone numbers, addresses, ID numbers, exact locations) while preserving the humanitarian meaning.
+Preserve the original language exactly; do not translate, summarize, explain, or add any information not present.
+Keep every [REDACTED] marker verbatim in place and only remove or replace remaining identifiers.
 Respond with ONLY the cleaned text, nothing else.
 ${NOTE_INSTRUCTION}
 

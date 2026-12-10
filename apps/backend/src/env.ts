@@ -8,9 +8,17 @@ function aiProviderMode(): AiProviderMode {
   throw new Error(`Unknown AI_PROVIDER "${value}" (expected auto, remote, or fallback)`);
 }
 
+function parseAiTimeoutMs(raw: string | undefined, defaultMs: number): number {
+  const value = Number(raw ?? defaultMs);
+  return Number.isFinite(value) && value >= 1000 && value <= 120000 ? value : defaultMs;
+}
+
 function aiTimeoutMs(): number {
-  const value = Number(process.env.AI_TIMEOUT_MS ?? 10000);
-  return Number.isFinite(value) && value >= 1000 && value <= 120000 ? value : 10000;
+  return parseAiTimeoutMs(process.env.AI_TIMEOUT_MS, 10000);
+}
+
+function aiLocalTimeoutMs(): number {
+  return parseAiTimeoutMs(process.env.AI_LOCAL_TIMEOUT_MS, 120000);
 }
 
 function sessionTtlMs(): number {
@@ -45,6 +53,10 @@ export const env = {
   aiApiKey: (process.env.AI_API_KEY ?? geminiApiKey).trim(),
   aiModel: (process.env.AI_MODEL ?? process.env.GEMINI_MODEL ?? "").trim(),
   aiTimeoutMs: aiTimeoutMs(),
+  aiLocalBaseUrl: trimTrailingSlash((process.env.AI_LOCAL_BASE_URL ?? "").trim()),
+  aiLocalApiKey: (process.env.AI_LOCAL_API_KEY ?? "").trim(),
+  aiLocalModel: (process.env.AI_LOCAL_MODEL ?? "").trim(),
+  aiLocalTimeoutMs: aiLocalTimeoutMs(),
   // Local whisper.cpp server base URL (e.g. http://127.0.0.1:8081). When unset,
   // audio intake keeps its existing behavior (remote audio chat or AUDIO_REQUIRES_AI).
   whisperBaseUrl: (process.env.WHISPER_BASE_URL ?? "").trim().replace(/\/+$/, ""),
@@ -77,11 +89,16 @@ const INSECURE_SECRETS = new Set([
 
 /** Field names (never values) missing from the remote AI configuration. */
 export function missingAiConfigFields(): string[] {
-  const missing: string[] = [];
-  if (!env.aiBaseUrl) missing.push("AI_BASE_URL");
-  if (!env.aiApiKey) missing.push("AI_API_KEY");
-  if (!env.aiModel) missing.push("AI_MODEL");
-  return missing;
+  const cloudMissing: string[] = [];
+  if (!env.aiBaseUrl) cloudMissing.push("AI_BASE_URL");
+  if (!env.aiApiKey) cloudMissing.push("AI_API_KEY");
+  if (!env.aiModel) cloudMissing.push("AI_MODEL");
+  if (cloudMissing.length === 0) return [];
+
+  const localComplete = Boolean(env.aiLocalBaseUrl && env.aiLocalModel);
+  if (localComplete) return [];
+
+  return cloudMissing;
 }
 
 /** Fail fast when AI_PROVIDER=remote was requested but not fully configured. */
@@ -89,7 +106,9 @@ export function assertAiConfig(): void {
   if (env.aiProvider !== "remote") return;
   const missing = missingAiConfigFields();
   if (missing.length) {
-    throw new Error(`AI_PROVIDER=remote but AI config is incomplete (missing: ${missing.join(", ")})`);
+    throw new Error(
+      `AI_PROVIDER=remote but AI config is incomplete (missing: ${missing.join(", ")}; or configure a local tier with AI_LOCAL_BASE_URL + AI_LOCAL_MODEL)`,
+    );
   }
 }
 

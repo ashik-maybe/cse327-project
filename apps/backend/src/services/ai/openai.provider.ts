@@ -3,26 +3,60 @@ import { followUpPrompt, intakeAudioPrompt, intakePrompt, triagePrompt, anonymiz
 import { NEXT_CONTACT_BY_CATEGORY, type TriageResult } from "./fallback.provider";
 import { env } from "../../env";
 
-type RemoteConfig = {
-  enabled: boolean;
+type RemoteTier = {
+  kind: "cloud" | "local";
   baseUrl: string;
   apiKey: string;
   model: string;
   timeoutMs: number;
+  audioCapable: boolean;
 };
 
-function remoteConfig(): RemoteConfig {
-  return {
-    enabled: env.aiProvider !== "fallback" && Boolean(env.aiBaseUrl && env.aiApiKey && env.aiModel),
-    baseUrl: env.aiBaseUrl,
-    apiKey: env.aiApiKey,
-    model: env.aiModel,
-    timeoutMs: env.aiTimeoutMs,
-  };
+export const CLOUD_COOLDOWN_MS = 60_000;
+
+const cloudCooldownUntil = new Map<string, number>();
+
+export function resetAiTierStateForTests(): void {
+  cloudCooldownUntil.clear();
+}
+
+function cloudTierKey(tier: RemoteTier): string {
+  return `${tier.baseUrl}|${tier.model}`;
+}
+
+function remoteTiers(): RemoteTier[] {
+  if (env.aiProvider === "fallback") return [];
+  const tiers: RemoteTier[] = [];
+  if (env.aiBaseUrl && env.aiApiKey && env.aiModel) {
+    tiers.push({
+      kind: "cloud",
+      baseUrl: env.aiBaseUrl,
+      apiKey: env.aiApiKey,
+      model: env.aiModel,
+      timeoutMs: env.aiTimeoutMs,
+      audioCapable: true,
+    });
+  }
+  if (env.aiLocalBaseUrl && env.aiLocalModel) {
+    tiers.push({
+      kind: "local",
+      baseUrl: env.aiLocalBaseUrl,
+      apiKey: env.aiLocalApiKey,
+      model: env.aiLocalModel,
+      timeoutMs: env.aiLocalTimeoutMs,
+      audioCapable: false,
+    });
+  }
+  return tiers;
 }
 
 export function hasRemoteConfig(): boolean {
-  return remoteConfig().enabled;
+  return remoteTiers().length > 0;
+}
+
+/** True when a configured tier can accept audio input (cloud only today). */
+export function hasAudioCapableConfig(): boolean {
+  return remoteTiers().some((tier) => tier.audioCapable);
 }
 
 /**
@@ -48,24 +82,26 @@ export function classifyRemoteError(error: unknown): Error {
 type AudioPart = { type: "input_audio"; input_audio: { data: string; format: "wav" | "mp3" | "webm" | "ogg" | "mp4" | "m4a" } };
 type TextPart = { type: "text"; text: string };
 
-async function chat(content: string | Array<TextPart | AudioPart>): Promise<string> {
-  const config = remoteConfig();
-  if (!config.enabled) throw new Error("AI_NOT_CONFIGURED");
+function hasAudioPart(content: string | Array<TextPart | AudioPart>): boolean {
+  return Array.isArray(content) && content.some((part) => part.type === "input_audio");
+}
+
+async function chatWithTier(tier: RemoteTier, content: string | Array<TextPart | AudioPart>): Promise<string> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (tier.apiKey) headers.Authorization = `Bearer ${tier.apiKey}`;
+
   let res: Response;
   try {
-    res = await fetch(`${config.baseUrl}/chat/completions`, {
+    res = await fetch(`${tier.baseUrl}/chat/completions`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${config.apiKey}`,
-      },
+      headers,
       body: JSON.stringify({
-        model: config.model,
+        model: tier.model,
         temperature: 0,
         stream: false,
         messages: [{ role: "user", content }],
       }),
-      signal: AbortSignal.timeout(config.timeoutMs),
+      signal: AbortSignal.timeout(tier.timeoutMs),
     });
   } catch (error) {
     // Classify transport failures here so callers never have to guess
@@ -93,6 +129,57 @@ async function chat(content: string | Array<TextPart | AudioPart>): Promise<stri
         : "";
   if (!text) throw new Error("AI_EMPTY_RESPONSE");
   return text;
+}
+
+/**
+ * Runs one request across tiers, applying `parse` inside the attempt so
+ * malformed model output (AI_BAD_JSON / AI_BAD_RESPONSE) also advances
+ * to the next tier instead of failing the whole request.
+ */
+async function chatParsed<T>(
+  content: string | Array<TextPart | AudioPart>,
+  parse: (raw: string) => T,
+): Promise<T> {
+  const tiers = remoteTiers();
+  if (tiers.length === 0) throw new Error("AI_NOT_CONFIGURED");
+
+  const eligibleTiers = hasAudioPart(content) ? tiers.filter((tier) => tier.audioCapable) : tiers;
+  if (eligibleTiers.length === 0) throw new Error("AI_NOT_CONFIGURED");
+
+  let lastCodedError: Error | undefined;
+  for (let index = 0; index < eligibleTiers.length; index++) {
+    const tier = eligibleTiers[index];
+    const hasLaterTier = index < eligibleTiers.length - 1;
+
+    if (tier.kind === "cloud" && hasLaterTier) {
+      const downUntil = cloudCooldownUntil.get(cloudTierKey(tier));
+      if (downUntil && downUntil > Date.now()) {
+        continue;
+      }
+    }
+
+    try {
+      const text = await chatWithTier(tier, content);
+      const parsed = parse(text);
+      if (tier.kind === "cloud") {
+        cloudCooldownUntil.delete(cloudTierKey(tier));
+      }
+      return parsed;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const isCodedAiError = error instanceof Error && message.startsWith("AI_");
+      if (!isCodedAiError) throw error;
+
+      if (tier.kind === "cloud") {
+        cloudCooldownUntil.set(cloudTierKey(tier), Date.now() + CLOUD_COOLDOWN_MS);
+      }
+
+      lastCodedError = error;
+      // Advance to next tier only on coded AI_* errors.
+    }
+  }
+
+  throw lastCodedError ?? new Error("AI_NOT_CONFIGURED");
 }
 
 export function parseJsonObject(raw: string): Record<string, unknown> {
@@ -162,8 +249,9 @@ export function audioFormat(mimeType: string): "wav" | "mp3" | "webm" | "ogg" | 
 }
 
 export async function intakeWithRemote(banglaText: string) {
-  const raw = await chat(intakePrompt(banglaText));
-  const parsed = parseModelOutput(intakeOutputSchema, parseJsonObject(raw));
+  const parsed = await chatParsed(intakePrompt(banglaText), (raw) =>
+    parseModelOutput(intakeOutputSchema, parseJsonObject(raw)),
+  );
   const category = asCategory(parsed.category);
   return {
     englishSummary: parsed.englishSummary,
@@ -176,11 +264,13 @@ export async function intakeWithRemote(banglaText: string) {
 export async function intakeAudioWithRemote(audioBase64: string, mimeType: string) {
   const format = audioFormat(mimeType);
   if (!format) throw new Error("AUDIO_FORMAT_UNSUPPORTED");
-  const raw = await chat([
-    { type: "text", text: intakeAudioPrompt },
-    { type: "input_audio", input_audio: { data: audioBase64, format } },
-  ]);
-  const parsed = parseModelOutput(audioIntakeOutputSchema, parseJsonObject(raw));
+  const parsed = await chatParsed(
+    [
+      { type: "text", text: intakeAudioPrompt },
+      { type: "input_audio", input_audio: { data: audioBase64, format } },
+    ],
+    (raw) => parseModelOutput(audioIntakeOutputSchema, parseJsonObject(raw)),
+  );
   const category = asCategory(parsed.category);
   return {
     transcript: parsed.transcript,
@@ -192,21 +282,26 @@ export async function intakeAudioWithRemote(audioBase64: string, mimeType: strin
 }
 
 export async function triageWithRemote(text: string): Promise<TriageResult> {
-  const raw = await chat(triagePrompt(text));
-  const parsed = parseModelOutput(triageOutputSchema, parseJsonObject(raw));
+  const parsed = await chatParsed(triagePrompt(text), (raw) =>
+    parseModelOutput(triageOutputSchema, parseJsonObject(raw)),
+  );
   const category = asCategory(parsed.category);
   return { category, urgency: asUrgency(parsed.urgency), nextContact: NEXT_CONTACT_BY_CATEGORY[category] };
 }
 
 export async function anonymizeCleanupWithRemote(redactedText: string): Promise<string> {
-  const cleaned = (await chat(anonymizeCleanupPrompt(redactedText))).trim();
-  if (cleaned.length > MAX_CLEANUP_CHARS) throw new Error("AI_RESPONSE_TOO_LARGE");
-  return cleaned;
+  return chatParsed(anonymizeCleanupPrompt(redactedText), (raw) => {
+    const cleaned = raw.trim();
+    if (cleaned.length > MAX_CLEANUP_CHARS) throw new Error("AI_RESPONSE_TOO_LARGE");
+    return cleaned;
+  });
 }
 
 export async function followUpWithRemote(summary: string): Promise<string> {
-  const suggestion = (await chat(followUpPrompt(summary))).trim();
-  if (!suggestion) throw new Error("AI_EMPTY_RESPONSE");
-  if (suggestion.length > MAX_FOLLOW_UP_CHARS) throw new Error("AI_RESPONSE_TOO_LARGE");
-  return suggestion;
+  return chatParsed(followUpPrompt(summary), (raw) => {
+    const suggestion = raw.trim();
+    if (!suggestion) throw new Error("AI_EMPTY_RESPONSE");
+    if (suggestion.length > MAX_FOLLOW_UP_CHARS) throw new Error("AI_RESPONSE_TOO_LARGE");
+    return suggestion;
+  });
 }
