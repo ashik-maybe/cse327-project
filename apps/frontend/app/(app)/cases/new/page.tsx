@@ -464,12 +464,7 @@ export default function NewCasePage() {
     setAiSource(aiResult.provider)
   }
 
-  const analyzeError =
-    analyze.error instanceof ApiError
-      ? analyze.error.message
-      : analyze.error
-        ? t("cases_new.err_intake_failed")
-        : null
+  const analyzeError = analyze.error ? apiErrorText(analyze.error, t, t("cases_new.err_intake_failed")) : null
 
 
   const handleStartRecording = async () => {

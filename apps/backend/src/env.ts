@@ -45,6 +45,9 @@ export const env = {
   aiApiKey: (process.env.AI_API_KEY ?? geminiApiKey).trim(),
   aiModel: (process.env.AI_MODEL ?? process.env.GEMINI_MODEL ?? "").trim(),
   aiTimeoutMs: aiTimeoutMs(),
+  // Local whisper.cpp server base URL (e.g. http://127.0.0.1:8081). When unset,
+  // audio intake keeps its existing behavior (remote audio chat or AUDIO_REQUIRES_AI).
+  whisperBaseUrl: (process.env.WHISPER_BASE_URL ?? "").trim().replace(/\/+$/, ""),
   // Auto-linking a Google identity to a pre-existing password account by
   // verified email is an account-takeover risk if the email is compromised;
   // it is therefore opt-in (default off). See README "OAuth".

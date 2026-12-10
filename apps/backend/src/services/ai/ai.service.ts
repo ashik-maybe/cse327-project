@@ -11,6 +11,7 @@ import {
   intakeWithRemote,
   triageWithRemote,
 } from "./openai.provider";
+import { hasWhisperConfig, transcribeAudio } from "./transcribe.provider";
 import { anonymizeText } from "./anonymizer";
 import { env } from "../../env";
 
@@ -84,6 +85,27 @@ export async function caseIntake(input: CaseIntakeInput) {
   }
 
   if (input.audioBase64 && !input.banglaText) {
+    if (hasWhisperConfig()) {
+      try {
+        const transcript = await transcribeAudio(input.audioBase64, input.audioMimeType ?? "audio/wav");
+        return caseIntake({ banglaText: transcript });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "";
+        if (msg === "AUDIO_FORMAT_UNSUPPORTED") throw error;
+        if (msg === "WHISPER_UNREACHABLE") throw new Error("AUDIO_NETWORK_ERROR");
+        if (
+          msg === "WHISPER_EMPTY_TRANSCRIPT" ||
+          msg === "WHISPER_BAD_RESPONSE" ||
+          msg === "WHISPER_FFMPEG_FAILED"
+        ) {
+          throw new Error("AUDIO_TRANSCRIPTION_FAILED");
+        }
+        // Unknown defect: let it surface as a 500 instead of a fake
+        // "transcription failed".
+        throw error;
+      }
+    }
+
     assertRemoteModeConfigured();
     if (!hasRemoteConfig()) throw new Error("AUDIO_REQUIRES_AI");
     try {
