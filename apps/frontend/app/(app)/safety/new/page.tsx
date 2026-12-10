@@ -36,6 +36,7 @@ export default function NewSafetyReportPage() {
   const [sourceText, setSourceText] = useState("")
   const [redactionCount, setRedactionCount] = useState<number | null>(null)
   const [anonymizeProvider, setAnonymizeProvider] = useState<string | null>(null)
+  const [aiCleanup, setAiCleanup] = useState(false)
   const [consentError, setConsentError] = useState<string | null>(null)
   const [submitAttempt, setSubmitAttempt] = useState(0)
   const isDirty = sourceText.trim().length > 0 || anonymizedDescription.trim().length > 0
@@ -50,7 +51,7 @@ export default function NewSafetyReportPage() {
   }, [isDirty])
 
   const anonymize = useMutation({
-    mutationFn: (text: string) => aiApi.anonymize(text),
+    mutationFn: (text: string) => aiApi.anonymize({ text, useAi: aiCleanup }),
     onSuccess: (data) => {
       form.setValue("anonymizedDescription", data.anonymizedText, { shouldValidate: true })
       setRedactionCount(data.redactionCount)
@@ -174,6 +175,19 @@ export default function NewSafetyReportPage() {
                 value={sourceText}
                 onChange={(event) => setSourceText(event.target.value)}
               />
+              <label htmlFor="aiCleanup" className="flex items-start gap-2 text-sm">
+                <input
+                  id="aiCleanup"
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={aiCleanup}
+                  onChange={(event) => setAiCleanup(event.target.checked)}
+                />
+                <span>
+                  {t("safety.ai_cleanup_label")}
+                  <span className="block text-xs text-muted-foreground">{t("safety.ai_cleanup_hint")}</span>
+                </span>
+              </label>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"

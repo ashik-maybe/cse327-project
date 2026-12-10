@@ -407,7 +407,7 @@ export default function NewCasePage() {
       if (analyzeAbortRef.current) analyzeAbortRef.current.abort()
       const controller = new AbortController()
       analyzeAbortRef.current = controller
-      return aiApi.caseIntake(input, { timeoutMs: 30000, signal: controller.signal })
+      return aiApi.caseIntake(input, { timeoutMs: 120000, signal: controller.signal })
     },
     onMutate: () => {
       clearAppliedAi()

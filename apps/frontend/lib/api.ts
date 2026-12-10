@@ -320,10 +320,10 @@ export const aiApi = {
   ) => post<CaseIntakeResponse>("/ai/case-intake", body, options),
   triage: (body: TriageInput) => post<TriageResponse>("/ai/triage", body),
   // Accept a legacy bare string too so in-flight callers keep compiling; prefer AnonymizeInput.
-  anonymize: (body: AnonymizeInput | string) =>
-    post<AnonymizeResponse>("/ai/anonymize", typeof body === "string" ? { text: body } : body),
-  followUp: (body: { summary?: string; category?: string }) =>
-    post<FollowUpResponse>("/ai/follow-up", body),
+  anonymize: (body: AnonymizeInput | string, options?: { timeoutMs?: number; signal?: AbortSignal }) =>
+    post<AnonymizeResponse>("/ai/anonymize", typeof body === "string" ? { text: body } : body, { timeoutMs: 60000, ...options }),
+  followUp: (body: { summary?: string; category?: string }, options?: { timeoutMs?: number; signal?: AbortSignal }) =>
+    post<FollowUpResponse>("/ai/follow-up", body, { timeoutMs: 60000, ...options }),
 }
 
 export const dashboardApi = {
