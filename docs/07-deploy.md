@@ -33,6 +33,8 @@ The compose defaults are for local development only. Set `SESSION_SECRET`
 (and credentials) in the environment before `up` for anything beyond a local
 demo.
 
+Local AI from the `api` container cannot reach a host-loopback `llama-server`; run `mise run serve-local-ai-exposed` (LAN-exposed, trusted networks only) and set `AI_BASE_URL=http://host.containers.internal:8080/v1` (see [`docs/05-ai.md`](05-ai.md)).
+
 The `db` port is published on `127.0.0.1` only. `POSTGRES_PASSWORD` and the API
 `DATABASE_URL` default are coupled in `podman-compose.yml`; change both together
 when overriding credentials (or set `DATABASE_URL` explicitly). In

@@ -92,6 +92,14 @@ failure; `AI_PROVIDER=remote` fails fast at startup on incomplete config and
 returns explicit errors instead of falling back. Unknown `AI_PROVIDER`
 values refuse to start.
 
+Offline option (local LLM via mise + llama.cpp): run `mise install`,
+`mise run download-llama-model`, then `mise run serve-local-ai` and point the
+backend at `http://localhost:8080/v1` (see `.env.example`). With the default
+`AI_PROVIDER=auto`, the backend falls back deterministically when the local
+server is down (backup semantics). For the compose-containerized API, the loopback bind is unreachable from the container, so use `mise run serve-local-ai-exposed` and `AI_BASE_URL=http://host.containers.internal:8080/v1` (trusted LAN/dev only; see `docs/05-ai.md`). Audio intake still requires a cloud
+OpenAI-compatible endpoint that supports audio input; local llama.cpp cannot
+transcribe audio.
+
 ## OAuth (optional)
 
 Google/Facebook sign-in uses backend-owned routes (the frontend just links to

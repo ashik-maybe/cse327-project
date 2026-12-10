@@ -62,6 +62,7 @@ async function chat(content: string | Array<TextPart | AudioPart>): Promise<stri
       body: JSON.stringify({
         model: config.model,
         temperature: 0,
+        stream: false,
         messages: [{ role: "user", content }],
       }),
       signal: AbortSignal.timeout(config.timeoutMs),
