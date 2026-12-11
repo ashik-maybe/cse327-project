@@ -72,6 +72,9 @@ export const env = {
   facebookAppSecret: (process.env.FACEBOOK_APP_SECRET ?? "").trim(),
   facebookRedirectUri: (process.env.FACEBOOK_REDIRECT_URI ?? "http://localhost:4000/api/auth/oauth/facebook/callback").trim(),
   facebookApiVersion: (process.env.FACEBOOK_API_VERSION ?? "v20.0").trim() || "v20.0",
+  githubClientId: (process.env.GITHUB_CLIENT_ID ?? "").trim(),
+  githubClientSecret: (process.env.GITHUB_CLIENT_SECRET ?? "").trim(),
+  githubRedirectUri: (process.env.GITHUB_REDIRECT_URI ?? "http://localhost:4000/api/auth/oauth/github/callback").trim(),
 };
 
 if (env.trustProxy) {

@@ -108,6 +108,12 @@ export default function RegisterPage() {
               >
                 {t("auth.continue_facebook")}
               </a>
+              <a
+                className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+                href={oauthStartUrl("github", "/dashboard")}
+              >
+                {t("auth.continue_github")}
+              </a>
             </div>
 
             <div className="my-4 flex items-center gap-3">

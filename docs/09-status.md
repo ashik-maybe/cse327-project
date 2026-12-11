@@ -50,7 +50,7 @@ All eight milestones are implemented on `shared`.
   the container fixes.
 - A live remote AI call (Gemini or another OpenAI-compatible endpoint) with a
   real key (required for real audio transcription/intake).
-- Google/Facebook OAuth end-to-end (real provider console config + browser
+- Google/Facebook/GitHub OAuth end-to-end (real provider console config + browser
   callback) has not been verified in this environment.
 - Local DB-backed HTTP integration tests were not run in this environment (Postgres not running).
 

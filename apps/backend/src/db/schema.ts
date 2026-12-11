@@ -152,7 +152,7 @@ export const auditLogs = pgTable("audit_logs", {
 export const oauthAccounts = pgTable("oauth_accounts", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
-  provider: text("provider", { enum: ["google", "facebook"] }).notNull(),
+  provider: text("provider", { enum: ["google", "facebook", "github"] }).notNull(),
   providerAccountId: text("provider_account_id").notNull(),
   providerEmail: text("provider_email"),
   providerEmailVerified: boolean("provider_email_verified"),

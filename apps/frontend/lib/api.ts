@@ -113,7 +113,7 @@ export type MeResponse = {
   user: { id: string; name: string; email: string; role: "volunteer" | "team_lead"; mustResetPassword?: boolean } | null
 }
 
-export type OAuthProvider = "google" | "facebook"
+export type OAuthProvider = "google" | "facebook" | "github"
 
 export function oauthStartUrl(provider: OAuthProvider, returnTo = "/dashboard"): string {
   const params = new URLSearchParams({ returnTo })
@@ -127,6 +127,7 @@ export function oauthErrorKey(
   | "auth.oauth_state_invalid"
   | "auth.oauth_email_missing"
   | "auth.oauth_facebook_email_conflict"
+  | "auth.oauth_github_email_conflict"
   | "auth.oauth_unverified_email"
   | "auth.oauth_not_configured"
   | "auth.oauth_temporarily_unavailable"
@@ -142,6 +143,8 @@ export function oauthErrorKey(
       return "auth.oauth_email_missing"
     case "oauth_facebook_email_conflict":
       return "auth.oauth_facebook_email_conflict"
+    case "oauth_github_email_conflict":
+      return "auth.oauth_github_email_conflict"
     case "oauth_unverified_email":
       return "auth.oauth_unverified_email"
     case "oauth_not_configured":

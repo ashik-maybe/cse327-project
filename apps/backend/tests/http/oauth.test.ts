@@ -10,6 +10,7 @@ import {
   resetGoogleDiscoveryForTests,
   resolveGoogleUser,
   resolveFacebookUser,
+  resolveGitHubUser,
 } from "../../src/routes/oauth";
 
 const ORIGINAL_ENV = {
@@ -21,6 +22,9 @@ const ORIGINAL_ENV = {
   facebookAppSecret: env.facebookAppSecret,
   facebookRedirectUri: env.facebookRedirectUri,
   facebookApiVersion: env.facebookApiVersion,
+  githubClientId: env.githubClientId,
+  githubClientSecret: env.githubClientSecret,
+  githubRedirectUri: env.githubRedirectUri,
   appBaseUrl: env.appBaseUrl,
   sessionSecret: env.sessionSecret,
   authCookieName: env.authCookieName,
@@ -37,6 +41,9 @@ function restoreEnv() {
   env.facebookAppSecret = ORIGINAL_ENV.facebookAppSecret;
   env.facebookRedirectUri = ORIGINAL_ENV.facebookRedirectUri;
   env.facebookApiVersion = ORIGINAL_ENV.facebookApiVersion;
+  env.githubClientId = ORIGINAL_ENV.githubClientId;
+  env.githubClientSecret = ORIGINAL_ENV.githubClientSecret;
+  env.githubRedirectUri = ORIGINAL_ENV.githubRedirectUri;
   env.appBaseUrl = ORIGINAL_ENV.appBaseUrl;
   env.sessionSecret = ORIGINAL_ENV.sessionSecret;
   env.authCookieName = ORIGINAL_ENV.authCookieName;
@@ -47,6 +54,8 @@ function setMisconfiguredOAuth() {
   env.googleClientSecret = "";
   env.facebookAppId = "";
   env.facebookAppSecret = "";
+  env.githubClientId = "";
+  env.githubClientSecret = "";
 }
 
 function setConfiguredFacebook() {
@@ -60,6 +69,12 @@ function setConfiguredGoogle() {
   env.googleClientId = "google-client-id";
   env.googleClientSecret = "google-secret";
   env.googleRedirectUri = "http://localhost:4000/api/auth/oauth/google/callback";
+}
+
+function setConfiguredGitHub() {
+  env.githubClientId = "gh-client-id";
+  env.githubClientSecret = "gh-secret";
+  env.githubRedirectUri = "http://localhost:4000/api/auth/oauth/github/callback";
 }
 
 function locationHeader(response: { status: number; cookie: string | null; data: any }, headers?: Headers | null) {
@@ -96,7 +111,7 @@ function findCookie(setCookies: string[], name: string) {
   return setCookies.find((c) => c.startsWith(`${name}=`)) ?? null;
 }
 
-function makePendingCookie(provider: "google" | "facebook", overrides: Partial<{ state: string; nonce: string; codeVerifier: string; returnTo: string; exp: number }> = {}) {
+function makePendingCookie(provider: "google" | "facebook" | "github", overrides: Partial<{ state: string; nonce: string; codeVerifier: string; returnTo: string; exp: number }> = {}) {
   const now = Date.now();
   const pending = {
     provider,
@@ -178,6 +193,44 @@ describe("oauth start routes", () => {
     const pending = decodePending(decodeURIComponent(encoded));
     expect(pending).not.toBeNull();
     expect(pending?.provider).toBe("facebook");
+    expect(pending?.state).toBe(state as string);
+    expect(pending?.returnTo).toBe("/cases?tab=mine");
+    expect(pending?.nonce).toBe("");
+    expect(pending?.codeVerifier).toBe("");
+  });
+
+  test("github start redirects to login with safe error when misconfigured", async () => {
+    setMisconfiguredOAuth();
+    const res = await callRaw("/api/auth/oauth/github/start?returnTo=/cases");
+    expect(res.status).toBe(302);
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_not_configured");
+    expect(res.setCookie ?? "").not.toContain(`${OAUTH_COOKIE}=`);
+  });
+
+  test("github start redirects to provider and sets signed pending cookie when configured", async () => {
+    setConfiguredGitHub();
+    const res = await callRaw("/api/auth/oauth/github/start?returnTo=/cases?tab=mine");
+    expect(res.status).toBe(302);
+    expect(res.location).toBeTruthy();
+    const location = new URL(res.location!);
+    expect(location.origin).toBe("https://github.com");
+    expect(location.pathname).toBe("/login/oauth/authorize");
+    expect(location.searchParams.get("client_id")).toBe("gh-client-id");
+    expect(location.searchParams.get("redirect_uri")).toBe(env.githubRedirectUri);
+    expect(location.searchParams.get("scope")).toBe("read:user user:email");
+    const state = location.searchParams.get("state");
+    expect(state).toBeTruthy();
+
+    const setCookie = res.setCookie ?? "";
+    expect(setCookie).toContain(`${OAUTH_COOKIE}=`);
+    expect(setCookie.toLowerCase()).toContain("httponly");
+    expect(setCookie.toLowerCase()).toContain("samesite=lax");
+    expect(setCookie.toLowerCase()).toContain("path=/");
+
+    const encoded = cookiePair(setCookie).slice(`${OAUTH_COOKIE}=`.length);
+    const pending = decodePending(decodeURIComponent(encoded));
+    expect(pending).not.toBeNull();
+    expect(pending?.provider).toBe("github");
     expect(pending?.state).toBe(state as string);
     expect(pending?.returnTo).toBe("/cases?tab=mine");
     expect(pending?.nonce).toBe("");
@@ -284,6 +337,42 @@ describe("oauth callback state/cookie handling", () => {
     const cookie = makePendingCookie("facebook", { state: "state-123" });
     const res = await callRaw(
       "/api/auth/oauth/facebook/callback?error=access_denied&state=state-123",
+      cookie,
+    );
+    expect(res.status).toBe(302);
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_cancelled");
+    expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
+  });
+
+  test("github callback without pending cookie redirects to safe error and clears cookie", async () => {
+    const res = await callRaw("/api/auth/oauth/github/callback?code=abc&state=state-123");
+    expect(res.status).toBe(302);
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
+    expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
+  });
+
+  test("github callback rejects provider-mismatched pending cookie", async () => {
+    const cookie = makePendingCookie("facebook", { state: "state-123" });
+    const res = await callRaw("/api/auth/oauth/github/callback?code=abc&state=state-123", cookie);
+    expect(res.status).toBe(302);
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
+    expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
+  });
+
+  test("github callback rejects state mismatch and clears pending cookie", async () => {
+    setConfiguredGitHub();
+    const cookie = makePendingCookie("github", { state: "expected-state" });
+    const res = await callRaw("/api/auth/oauth/github/callback?code=abc&state=wrong-state", cookie);
+    expect(res.status).toBe(302);
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_state_invalid");
+    expect((res.setCookie ?? "").toLowerCase()).toContain("max-age=0");
+  });
+
+  test("github callback maps access_denied to cancelled message", async () => {
+    setConfiguredGitHub();
+    const cookie = makePendingCookie("github", { state: "state-123" });
+    const res = await callRaw(
+      "/api/auth/oauth/github/callback?error=access_denied&state=state-123",
       cookie,
     );
     expect(res.status).toBe(302);
@@ -417,6 +506,183 @@ describe("facebook callback (mocked provider)", () => {
     const me = await call("GET", "/api/auth/me", undefined, sessionCookie);
     expect(me.status).toBe(200);
     expect(me.data.user?.email).toBe("fbnew@example.com");
+  });
+});
+
+describe("github callback (mocked provider)", () => {
+  beforeEach(async () => {
+    await resetDb();
+    restoreEnv();
+    resetGoogleDiscoveryForTests();
+    globalThis.fetch = originalFetch;
+    setConfiguredGitHub();
+  });
+  afterEach(() => {
+    restoreEnv();
+    resetGoogleDiscoveryForTests();
+    globalThis.fetch = originalFetch;
+  });
+
+  function mockGitHubFetch(opts: {
+    profile?: { id?: number | string; login?: string; name?: string | null; email?: string | null };
+    emails?: Array<{ email: string; primary?: boolean; verified?: boolean }>;
+    tokenOk?: boolean;
+    tokenError?: { error: string; error_description?: string };
+  }) {
+    const calls: Array<{ url: string; init?: RequestInit; body?: string }> = [];
+    globalThis.fetch = (async (input: any, init?: any) => {
+      const url = String(input);
+      const body = typeof init?.body === "string" ? init.body : (init?.body instanceof URLSearchParams ? init.body.toString() : undefined);
+      calls.push({ url, init, body });
+
+      if (url === "https://github.com/login/oauth/access_token") {
+        if (opts.tokenError) {
+          return new Response(JSON.stringify(opts.tokenError), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (opts.tokenOk === false) {
+          return new Response(JSON.stringify({ error: "bad_verification_code" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ access_token: "gh-access-token", token_type: "bearer" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (url === "https://api.github.com/user") {
+        const auth = new Headers(init?.headers).get("authorization");
+        const ua = new Headers(init?.headers).get("user-agent");
+        if (auth !== "Bearer gh-access-token" || ua !== "CampBridge") {
+          return new Response(JSON.stringify({ message: "unauthorized" }), {
+            status: 401,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        const profile = opts.profile ?? { id: 101, login: "octo", name: "Octo", email: null };
+        return new Response(JSON.stringify(profile), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (url === "https://api.github.com/user/emails") {
+        const auth = new Headers(init?.headers).get("authorization");
+        const ua = new Headers(init?.headers).get("user-agent");
+        if (auth !== "Bearer gh-access-token" || ua !== "CampBridge") {
+          return new Response(JSON.stringify({ message: "unauthorized" }), {
+            status: 401,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify(opts.emails ?? []), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch;
+    return calls;
+  }
+
+  test("token exchange asserts URL/body and success creates user+link+session+redirect", async () => {
+    const calls = mockGitHubFetch({
+      profile: { id: 101, login: "octo", name: "Octo Cat", email: null },
+      emails: [
+        { email: "secondary@example.com", primary: false, verified: true },
+        { email: "primary@example.com", primary: true, verified: true },
+      ],
+    });
+    const cookie = makePendingCookie("github", { state: "s-gh-1", returnTo: "/dashboard" });
+    const res = await callRaw("/api/auth/oauth/github/callback?code=code-gh-1&state=s-gh-1", cookie);
+    expect(res.status).toBe(302);
+    expect(res.location).toBe("http://localhost:3000/dashboard");
+
+    const tokenCall = calls.find((c) => c.url === "https://github.com/login/oauth/access_token");
+    expect(tokenCall).toBeTruthy();
+    expect(tokenCall?.init?.method).toBe("POST");
+    const tokenHeaders = new Headers(tokenCall?.init?.headers);
+    expect(tokenHeaders.get("accept")).toBe("application/json");
+    expect(tokenHeaders.get("content-type")).toBe("application/x-www-form-urlencoded");
+    const body = new URLSearchParams(tokenCall?.body ?? "");
+    expect(body.get("code")).toBe("code-gh-1");
+    expect(body.get("client_id")).toBe("gh-client-id");
+    expect(body.get("client_secret")).toBe("gh-secret");
+    expect(body.get("redirect_uri")).toBe("http://localhost:4000/api/auth/oauth/github/callback");
+
+    const cookies = allSetCookies(res);
+    const session = findCookie(cookies, "campbridge_session");
+    expect(session).toBeTruthy();
+
+    const [created] = await testDb.select().from(users).where(eq(users.email, "primary@example.com")).limit(1);
+    expect(created).toBeTruthy();
+    expect(created.role).toBe("volunteer");
+    expect(created.passwordHash).toBeNull();
+
+    const [link] = await testDb.select().from(oauthAccounts).where(eq(oauthAccounts.providerAccountId, "101")).limit(1);
+    expect(link).toBeTruthy();
+    expect(link.provider).toBe("github");
+    expect(link.userId).toBe(created.id);
+    expect(link.providerEmail).toBe("primary@example.com");
+    expect(link.providerEmailVerified).toBe(true);
+
+    const me = await call("GET", "/api/auth/me", undefined, cookiePair(session!));
+    expect(me.status).toBe(200);
+    expect(me.data.user?.email).toBe("primary@example.com");
+  });
+
+  test("token endpoint 200-with-error redirects to oauth_failed and creates no user", async () => {
+    mockGitHubFetch({
+      tokenError: { error: "bad_verification_code", error_description: "bad" },
+    });
+    const cookie = makePendingCookie("github", { state: "s-gh-badtoken" });
+    const res = await callRaw("/api/auth/oauth/github/callback?code=bad&state=s-gh-badtoken", cookie);
+    expect(res.status).toBe(302);
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_failed");
+    const links = await testDb.select().from(oauthAccounts);
+    expect(links.length).toBe(0);
+  });
+
+  test("no verified email (profile null, emails unverified) redirects to oauth_email_missing and does not create account", async () => {
+    mockGitHubFetch({
+      profile: { id: 202, login: "noverified", name: "No Verified", email: null },
+      emails: [
+        { email: "a@example.com", primary: true, verified: false },
+        { email: "b@example.com", primary: false, verified: false },
+      ],
+    });
+    const cookie = makePendingCookie("github", { state: "s-gh-unverified" });
+    const res = await callRaw("/api/auth/oauth/github/callback?code=code-gh-unverified&state=s-gh-unverified", cookie);
+    expect(res.status).toBe(302);
+    expect(res.location).toContain("error=oauth_email_missing");
+    const links = await testDb.select().from(oauthAccounts);
+    expect(links.length).toBe(0);
+    const created = await testDb.select().from(users).where(eq(users.email, "a@example.com"));
+    expect(created.length).toBe(0);
+  });
+
+  test("verified email conflict with existing local user redirects to oauth_github_email_conflict and does not link", async () => {
+    await testDb.insert(users).values({
+      name: "Existing Local",
+      email: "person@example.com",
+      passwordHash: "hash",
+      role: "volunteer",
+    });
+    mockGitHubFetch({
+      profile: { id: 303, login: "conflict", name: "Conflict", email: "person@example.com" },
+      emails: [{ email: "person@example.com", primary: true, verified: true }],
+    });
+    const cookie = makePendingCookie("github", { state: "s-gh-conflict" });
+    const res = await callRaw("/api/auth/oauth/github/callback?code=code-gh-conflict&state=s-gh-conflict", cookie);
+    expect(res.status).toBe(302);
+    expect(res.location).toBe("http://localhost:3000/login?error=oauth_github_email_conflict");
+    const links = await testDb.select().from(oauthAccounts);
+    expect(links.length).toBe(0);
   });
 });
 
@@ -609,5 +875,104 @@ describe("resolveFacebookUser (direct, no network)", () => {
     await expect(
       resolveFacebookUser({ id: "fb-conflict", email: "taken@example.com", name: "FB" }),
     ).rejects.toThrow("OAUTH_FACEBOOK_EMAIL_CONFLICT");
+  });
+});
+
+describe("resolveGitHubUser (direct, no network)", () => {
+  beforeEach(async () => {
+    await resetDb();
+    restoreEnv();
+  });
+  afterEach(() => {
+    restoreEnv();
+  });
+
+  test("creates a new user for verified github email", async () => {
+    const result = await resolveGitHubUser({
+      id: "gh-new-1",
+      email: "Octo@Example.com",
+      emailVerified: true,
+      name: "Octo",
+      login: "octocat",
+    });
+    expect(result.created).toBe(true);
+    expect(result.linked).toBe(false);
+    expect(result.user.email).toBe("octo@example.com");
+    expect(result.user.role).toBe("volunteer");
+    expect(result.user.mustResetPassword).toBe(false);
+
+    const [link] = await testDb
+      .select()
+      .from(oauthAccounts)
+      .where(eq(oauthAccounts.providerAccountId, "gh-new-1"))
+      .limit(1);
+    expect(link).toBeTruthy();
+    expect(link.provider).toBe("github");
+    expect(link.providerEmail).toBe("octo@example.com");
+    expect(link.providerEmailVerified).toBe(true);
+  });
+
+  test("linked github account logs in even if email missing", async () => {
+    const [existing] = await testDb
+      .insert(users)
+      .values({ name: "Linked GH", email: "linked-gh@example.com", passwordHash: null, role: "volunteer" })
+      .returning();
+    await testDb.insert(oauthAccounts).values({
+      userId: existing.id,
+      provider: "github",
+      providerAccountId: "gh-linked-1",
+      providerEmail: "linked-gh@example.com",
+      providerEmailVerified: true,
+    });
+
+    const result = await resolveGitHubUser({
+      id: "gh-linked-1",
+      email: null,
+      emailVerified: false,
+      name: null,
+      login: "linked-gh",
+    });
+    expect(result.linked).toBe(true);
+    expect(result.created).toBe(false);
+    expect(result.user.id).toBe(existing.id);
+  });
+
+  test("disabled linked github account is rejected", async () => {
+    const [existing] = await testDb
+      .insert(users)
+      .values({ name: "Disabled GH", email: "disabled-gh@example.com", passwordHash: null, role: "volunteer", isDisabled: true })
+      .returning();
+    await testDb.insert(oauthAccounts).values({
+      userId: existing.id,
+      provider: "github",
+      providerAccountId: "gh-disabled-1",
+      providerEmail: "disabled-gh@example.com",
+      providerEmailVerified: true,
+    });
+
+    await expect(
+      resolveGitHubUser({
+        id: "gh-disabled-1",
+        email: "disabled-gh@example.com",
+        emailVerified: true,
+        name: "Disabled",
+        login: "disabled-gh",
+      }),
+    ).rejects.toThrow("Account is disabled");
+  });
+
+  test("unverified new github email is rejected", async () => {
+    await expect(
+      resolveGitHubUser({
+        id: "gh-unverified-1",
+        email: "unverified-gh@example.com",
+        emailVerified: false,
+        name: "Nope",
+        login: "nope",
+      }),
+    ).rejects.toThrow("OAUTH_EMAIL_NOT_VERIFIED");
+
+    const rows = await testDb.select().from(users).where(eq(sql`lower(${users.email})`, "unverified-gh@example.com"));
+    expect(rows.length).toBe(0);
   });
 });
