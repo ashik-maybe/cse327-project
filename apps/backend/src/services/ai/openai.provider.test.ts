@@ -9,6 +9,7 @@ import {
   intakeWithRemote,
   parseJsonObject,
   resetAiTierStateForTests,
+  unwrapNote,
 } from "./openai.provider";
 
 describe("openai-compatible response parsing", () => {
@@ -123,6 +124,36 @@ describe("remote model output validation (mocked fetch)", () => {
   test("rejects empty follow-up suggestions", async () => {
     mockChatContent("   ");
     await expect(followUpWithRemote("summary")).rejects.toThrow("AI_EMPTY_RESPONSE");
+  });
+
+  test("anonymize cleanup strips an echoed <note> wrapper", async () => {
+    mockChatContent("<note>\n[REDACTED], ফোন [REDACTED], [REDACTED] তে আবার হুমকি পেয়েছি\n</note>");
+    const result = await anonymizeCleanupWithRemote("text");
+    expect(result).toBe("[REDACTED], ফোন [REDACTED], [REDACTED] তে আবার হুমকি পেয়েছি");
+    expect(result).not.toContain("<note>");
+    expect(result).not.toContain("</note>");
+  });
+
+  test("anonymize cleanup leaves unwrapped output unchanged", async () => {
+    mockChatContent("[REDACTED] needs shelter");
+    await expect(anonymizeCleanupWithRemote("text")).resolves.toBe("[REDACTED] needs shelter");
+  });
+
+  test("anonymize cleanup rejects empty output after unwrapping the wrapper", async () => {
+    mockChatContent("<note>\n   \n</note>");
+    await expect(anonymizeCleanupWithRemote("text")).rejects.toThrow("AI_EMPTY_RESPONSE");
+  });
+
+  test("follow-up strips an echoed <note> wrapper", async () => {
+    mockChatContent("  <NOTE>Check in within 24 hours.</NOTE>  ");
+    await expect(followUpWithRemote("summary")).resolves.toBe("Check in within 24 hours.");
+  });
+
+  test("unwrapNote handles nested wrappers and unbalanced tags", () => {
+    expect(unwrapNote("<note>\n<note>inner</note>\n</note>")).toBe("inner");
+    expect(unwrapNote("text with <note> inside")).toBe("text with <note> inside");
+    expect(unwrapNote("<note>unclosed")).toBe("<note>unclosed");
+    expect(unwrapNote("  plain  ")).toBe("plain");
   });
 
   test("cloud HTTP 500 then local 200 => falls back to local tier", async () => {

@@ -289,17 +289,32 @@ export async function triageWithRemote(text: string): Promise<TriageResult> {
   return { category, urgency: asUrgency(parsed.urgency), nextContact: NEXT_CONTACT_BY_CATEGORY[category] };
 }
 
+/**
+ * Models occasionally echo the `<note>...</note>` data wrapper used in prompts
+ * back in plain-text answers. Strip only a single outer wrapper (repeatedly if
+ * nested) so prompt delimiters never leak into user-visible output.
+ */
+export function unwrapNote(raw: string): string {
+  let value = raw.trim();
+  const outer = /^<note>\s*([\s\S]*?)\s*<\/note>$/i;
+  while (outer.test(value)) {
+    value = value.replace(outer, "$1").trim();
+  }
+  return value;
+}
+
 export async function anonymizeCleanupWithRemote(redactedText: string): Promise<string> {
   return chatParsed(anonymizeCleanupPrompt(redactedText), (raw) => {
-    const cleaned = raw.trim();
+    const cleaned = unwrapNote(raw);
     if (cleaned.length > MAX_CLEANUP_CHARS) throw new Error("AI_RESPONSE_TOO_LARGE");
+    if (!cleaned) throw new Error("AI_EMPTY_RESPONSE");
     return cleaned;
   });
 }
 
 export async function followUpWithRemote(summary: string): Promise<string> {
   return chatParsed(followUpPrompt(summary), (raw) => {
-    const suggestion = raw.trim();
+    const suggestion = unwrapNote(raw);
     if (!suggestion) throw new Error("AI_EMPTY_RESPONSE");
     if (suggestion.length > MAX_FOLLOW_UP_CHARS) throw new Error("AI_RESPONSE_TOO_LARGE");
     return suggestion;

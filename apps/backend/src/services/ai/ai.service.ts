@@ -4,6 +4,7 @@ import {
   triageWithFallback,
 } from "./fallback.provider";
 import {
+  audioFormat,
   classifyRemoteError,
   followUpWithRemote,
   hasAudioCapableConfig,
@@ -71,7 +72,60 @@ function assertRemoteModeConfigured() {
   }
 }
 
-export async function caseIntake(input: CaseIntakeInput) {
+type CaseIntakeDeps = {
+  transcribe?: typeof transcribeAudio;
+};
+
+function mapCloudAudioError(error: unknown): Error {
+  const msg = error instanceof Error ? error.message : "";
+  if (msg === "AUDIO_FORMAT_UNSUPPORTED" || msg === "AI_NOT_CONFIGURED") {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+  const classified = classifyRemoteError(error).message;
+  if (classified === "AI_TIMEOUT") return new Error("AUDIO_TIMEOUT");
+  if (classified === "AI_RATE_LIMITED") return new Error("AUDIO_RATE_LIMITED");
+  if (classified === "AI_PROVIDER_AUTH_FAILED") return new Error("AI_PROVIDER_AUTH_FAILED");
+  if (classified === "AI_NETWORK_ERROR") return new Error("AUDIO_NETWORK_ERROR");
+  if (classified === "AI_BAD_RESPONSE" || classified === "AI_UPSTREAM_ERROR") {
+    return new Error("AUDIO_TRANSCRIPTION_FAILED");
+  }
+  // Unknown defect: let it surface as a 500 instead of masking it.
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+const KNOWN_CLOUD_AUDIO_FAILURES = new Set([
+  "AI_TIMEOUT",
+  "AI_RATE_LIMITED",
+  "AI_PROVIDER_AUTH_FAILED",
+  "AI_NETWORK_ERROR",
+  "AI_BAD_RESPONSE",
+  "AI_UPSTREAM_ERROR",
+]);
+
+function isKnownCloudAudioFailure(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : "";
+  if (msg === "AUDIO_FORMAT_UNSUPPORTED" || msg === "AI_NOT_CONFIGURED") return false;
+  const classified = classifyRemoteError(error).message;
+  return KNOWN_CLOUD_AUDIO_FAILURES.has(classified);
+}
+
+function mapWhisperError(error: unknown): Error {
+  const msg = error instanceof Error ? error.message : "";
+  if (msg === "AUDIO_FORMAT_UNSUPPORTED") return error as Error;
+  if (msg === "WHISPER_UNREACHABLE") return new Error("AUDIO_NETWORK_ERROR");
+  if (
+    msg === "WHISPER_EMPTY_TRANSCRIPT" ||
+    msg === "WHISPER_BAD_RESPONSE" ||
+    msg === "WHISPER_FFMPEG_FAILED"
+  ) {
+    return new Error("AUDIO_TRANSCRIPTION_FAILED");
+  }
+  // Unknown defect: let it surface as a 500 instead of a fake
+  // "transcription failed".
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+export async function caseIntake(input: CaseIntakeInput, deps: CaseIntakeDeps = {}) {
   if (input.sampleId) {
     const fixture = SAMPLE_FIXTURES[input.sampleId];
     if (!fixture) throw new Error("SAMPLE_NOT_FOUND");
@@ -86,56 +140,61 @@ export async function caseIntake(input: CaseIntakeInput) {
   }
 
   if (input.audioBase64 && !input.banglaText) {
-    if (hasWhisperConfig()) {
+    const mime = input.audioMimeType ?? "audio/wav";
+    // Upfront format validation so an unsupported mime never calls either
+    // provider (both providers also enforce this, but this makes the
+    // "no fallback on bad format" rule explicit and order-independent).
+    if (!audioFormat(mime)) throw new Error("AUDIO_FORMAT_UNSUPPORTED");
+
+    const transcribe = deps.transcribe ?? transcribeAudio;
+
+    if (hasAudioCapableConfig()) {
       try {
-        const transcript = await transcribeAudio(input.audioBase64, input.audioMimeType ?? "audio/wav");
-        return caseIntake({ banglaText: transcript });
+        const result = await intakeAudioWithRemote(input.audioBase64, mime);
+        return {
+          englishSummary: result.englishSummary,
+          category: result.category,
+          urgency: result.urgency,
+          nextContact: result.nextContact,
+          originalText: result.transcript,
+          provider: "remote" as const,
+        };
       } catch (error) {
         const msg = error instanceof Error ? error.message : "";
-        if (msg === "AUDIO_FORMAT_UNSUPPORTED") throw error;
-        if (msg === "WHISPER_UNREACHABLE") throw new Error("AUDIO_NETWORK_ERROR");
-        if (
-          msg === "WHISPER_EMPTY_TRANSCRIPT" ||
-          msg === "WHISPER_BAD_RESPONSE" ||
-          msg === "WHISPER_FFMPEG_FAILED"
-        ) {
-          throw new Error("AUDIO_TRANSCRIPTION_FAILED");
+        if (msg === "AUDIO_FORMAT_UNSUPPORTED" || msg === "AI_NOT_CONFIGURED") throw error;
+        if (!isKnownCloudAudioFailure(error)) {
+          // Unknown defect: rethrow raw (no fallback, no masking).
+          throw error;
         }
-        // Unknown defect: let it surface as a 500 instead of a fake
-        // "transcription failed".
-        throw error;
+        if (!hasWhisperConfig()) {
+          throw mapCloudAudioError(error);
+        }
+        // Known cloud failure + whisper configured: fall back to local whisper.
+        let transcript: string;
+        try {
+          transcript = await transcribe(input.audioBase64, mime);
+        } catch (whisperError) {
+          throw mapWhisperError(whisperError);
+        }
+        return await caseIntake({ banglaText: transcript }, deps);
       }
     }
 
-    assertRemoteModeConfigured();
-    // Local tier is text-only; without an audio-capable (cloud) tier there
-    // is no audio endpoint to call — same error as the unconfigured case.
-    if (!hasAudioCapableConfig()) throw new Error("AUDIO_REQUIRES_AI");
-    try {
-      const result = await intakeAudioWithRemote(input.audioBase64, input.audioMimeType ?? "audio/wav");
-      return {
-        englishSummary: result.englishSummary,
-        category: result.category,
-        urgency: result.urgency,
-        nextContact: result.nextContact,
-        originalText: result.transcript,
-        provider: "remote" as const,
-      };
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : "";
-      if (msg === "AUDIO_FORMAT_UNSUPPORTED" || msg === "AI_NOT_CONFIGURED") throw error;
-      const classified = classifyRemoteError(error).message;
-      if (classified === "AI_TIMEOUT") throw new Error("AUDIO_TIMEOUT");
-      if (classified === "AI_RATE_LIMITED") throw new Error("AUDIO_RATE_LIMITED");
-      if (classified === "AI_PROVIDER_AUTH_FAILED") throw new Error("AI_PROVIDER_AUTH_FAILED");
-      if (classified === "AI_NETWORK_ERROR") throw new Error("AUDIO_NETWORK_ERROR");
-      if (classified === "AI_BAD_RESPONSE" || classified === "AI_UPSTREAM_ERROR") {
-        throw new Error("AUDIO_TRANSCRIPTION_FAILED");
+    if (hasWhisperConfig()) {
+      // Whisper-only path: do not assert remote-mode config before whisper;
+      // the text recursion handles text-tier semantics (existing behavior).
+      let transcript: string;
+      try {
+        transcript = await transcribe(input.audioBase64, mime);
+      } catch (error) {
+        throw mapWhisperError(error);
       }
-      // Unknown defect: let it surface as a 500 instead of a fake
-      // "transcription failed".
-      throw error;
+      return await caseIntake({ banglaText: transcript }, deps);
     }
+
+    // Neither audio tier configured.
+    assertRemoteModeConfigured();
+    if (!hasAudioCapableConfig()) throw new Error("AUDIO_REQUIRES_AI");
   }
 
   const text = (input.banglaText ?? "").trim();

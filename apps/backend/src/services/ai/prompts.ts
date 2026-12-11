@@ -39,7 +39,7 @@ export const anonymizeCleanupPrompt = (redactedText: string) => `You are a priva
 Remove any remaining personally identifiable information (names, phone numbers, addresses, ID numbers, exact locations) while preserving the humanitarian meaning.
 Preserve the original language exactly; do not translate, summarize, explain, or add any information not present.
 Keep every [REDACTED] marker verbatim in place and only remove or replace remaining identifiers.
-Respond with ONLY the cleaned text, nothing else.
+Respond with ONLY the cleaned text, nothing else. Do not include the <note> tags in your response.
 ${NOTE_INSTRUCTION}
 
 Text:
