@@ -20,6 +20,7 @@ jobs:
           --health-cmd "pg_isready -U campbridge -d campbridge_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      DATABASE_URL: postgres://campbridge:campbridge@localhost:5432/campbridge_test
       TEST_DATABASE_URL: postgres://campbridge:campbridge@localhost:5432/campbridge_test
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -56,6 +57,10 @@ jobs:
       - name: Boot full stack and smoke endpoints
         run: |
           docker compose -f podman-compose.yml up -d --build
+          cleanup() {
+            docker compose -f podman-compose.yml down
+          }
+          trap cleanup EXIT
           ok=""
           for _ in $(seq 1 60); do
             if curl -sf http://localhost:4000/api/health >/dev/null 2>&1; then ok=1; break; fi
@@ -63,9 +68,17 @@ jobs:
           done
           if [ -z "$ok" ]; then
             echo "API did not become healthy in time"
-            docker compose -f podman-compose.yml logs --tail=100 api db || true
+            docker compose -f podman-compose.yml logs --tail=100 api db web || true
             exit 1
           fi
           curl -sf http://localhost:4000/api/ready >/dev/null
-          curl -sf -o /dev/null http://localhost:3000/login
-          docker compose -f podman-compose.yml down
+          web_ok=""
+          for _ in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:3000/login 2>/dev/null; then web_ok=1; break; fi
+            sleep 2
+          done
+          if [ -z "$web_ok" ]; then
+            echo "Web did not become healthy in time"
+            docker compose -f podman-compose.yml logs --tail=100 web api || true
+            exit 1
+          fi

@@ -9,5 +9,6 @@ bun run build
 ```
 
 Setup, demo credentials and container instructions are in the root
-[`README.md`](../README.md); the walkthrough is in
-[`docs/10-demo.md`](../docs/10-demo.md).
+[`README.md`](../README.md); frontend details are in
+[`docs/04-frontend.md`](../docs/04-frontend.md) and the walkthrough is in
+[`docs/05-operations.md`](../docs/05-operations.md).

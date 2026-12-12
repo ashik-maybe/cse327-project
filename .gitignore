@@ -17,7 +17,8 @@ skills-lock.json
 backups/
 apps/backend/data/uploads/
 
-# Playwright artifacts (MCP output is directed to /tmp/opencode/playwright;
-# these cover anyone running Playwright tests locally in the future)
+# Browser test artifacts
 test-results/
 playwright-report/
+blob-report/
+playwright/.cache/

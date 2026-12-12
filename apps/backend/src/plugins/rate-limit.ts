@@ -28,10 +28,13 @@ async function consume(key: string, maxAttempts: number, windowMs: number): Prom
     .limit(1);
 
   // Opportunistic cleanup keeps the table bounded without a background job.
+  // Bind an ISO string (not a Date object): postgres.js prepared statements
+  // cannot serialize a raw Date parameter here.
   if (Math.random() < 0.01) {
+    const cutoff = new Date(now - windowMs * 2).toISOString();
     await dbClient
       .delete(rateLimits)
-      .where(sql`${rateLimits.windowStart} < ${new Date(now - windowMs * 2)}`);
+      .where(sql`${rateLimits.windowStart} < ${cutoff}::timestamptz`);
   }
 
   return (row?.count ?? 0) <= maxAttempts;
