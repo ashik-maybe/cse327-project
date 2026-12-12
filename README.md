@@ -30,7 +30,9 @@ mise run download-whisper-model
 ./dev.sh --local-ai
 ```
 
-Run `./dev.sh --help` for options. For a manual start, run each step yourself:
+Run `./dev.sh --help` for options. Root shortcuts: `bun run dev` runs
+`./dev.sh`, and `bun run dev:local-ai` runs `./dev.sh --local-ai`. For a manual
+start, run each step yourself:
 
 ```bash
 podman compose -f podman-compose.yml up -d db

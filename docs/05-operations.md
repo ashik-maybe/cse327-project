@@ -52,7 +52,7 @@ bun run backend:dev     # cd apps/backend && bun run dev = bun run --watch src/i
 bun run frontend:dev    # cd apps/frontend && bun run dev = next dev
 ```
 
-Open `http://localhost:3000` (API `http://localhost:4000`). Root scripts: `backend:dev`, `frontend:dev`, `db:generate`, `db:migrate`, `db:seed`, `verify`, `smoke`, `e2e:api`.
+Open `http://localhost:3000` (API `http://localhost:4000`). Root scripts: `dev` (`./dev.sh`), `dev:local-ai` (`./dev.sh --local-ai`), `backend:dev`, `frontend:dev`, `db:generate`, `db:migrate`, `db:seed`, `verify`, `smoke`, `e2e:api`.
 
 **`dev.sh`** (requires `podman` and `bun`; executable; usage `./dev.sh [--local-ai]`):
 1. Parses arguments (`--local-ai`, `-h|--help`; unknown options exit 2). Parses `.env` line-by-line as `KEY=VALUE` data (does **not** source/execute shell), stripping surrounding quotes and CR; exports valid identifier keys. Warns if `.env` is missing and continues with development defaults.
@@ -203,7 +203,6 @@ Known limitations and risks grounded in code:
 - Offline queues cover only case create/update/mark-contacted; safety create, notes, attachments, and service-point edits are online-only; updates are last-write-wins with no conflict resolution.
 - Map offline tiles are best-effort for previously viewed tiles only (bounded 120); no offline map pre-download.
 - UI i18n has full EN/BN key parity, but backend error messages and some dynamic strings remain English (frontend maps known error/validation codes to localized strings).
-- Two per-app `apps/*/bun.lock` files are present alongside root `bun.lock`.
 
 ## Release-proof matrix and launch checklist
 

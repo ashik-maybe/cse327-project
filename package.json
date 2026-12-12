@@ -8,6 +8,8 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "./dev.sh",
+    "dev:local-ai": "./dev.sh --local-ai",
     "backend:dev": "cd apps/backend && bun run dev",
     "frontend:dev": "cd apps/frontend && bun run dev",
     "db:generate": "cd apps/backend && bun run db:generate",
