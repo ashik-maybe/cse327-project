@@ -269,12 +269,13 @@ Hashes above were re-verified with `sha256sum` against the current SQL files. `_
 ### Seed (`src/db/seed.ts`)
 
 - Guard: if `SEED_DEMO !== "1"`, logs `Demo seed skipped (set SEED_DEMO=1 to enable)`, closes DB, exits 0.
-- Users (insert `onConflictDoNothing` on email, then fetch): `Demo Volunteer <volunteer@campbridge.local>` password `demo1234` role `volunteer`; `Demo Lead <lead@campbridge.local>` password `lead1234` role `team_lead`. **Caveat:** existing users' passwords/roles are not reset by re-seeding.
-- 10 service points upserted by unique `name`: Health Post, Tent Point A, Food Distribution Point, WASH Point, CFM Desk, Protection Desk, Mobile Health Clinic, Community Kitchen, Hygiene Promotion Point, Women and Girls Safe Space.
-- 10 cases `seed-case-01`…`seed-case-10`, owners volunteer/lead, assigned combinations incl. unassigned; mixed categories/urgency/status/source/aiAssisted; relative timestamps (`daysAgo/hoursAgo/hoursFromNow/daysFromNow`) create visible stale/overdue/recent cases. Existing `(createdBy, clientId)` rows are updated in place; otherwise inserted. Seeded cases include `createdAt`/`updatedAt` overrides but no `nextContactAt`, so overdue/contact counts are driven by real usage.
-- 7 notes on seed cases 02/03/04/05/07/10; deduped by exact `(caseId, userId, note)` — changing note text in seed can insert a duplicate.
-- 3 safety reports `seed-safety-01`…`03` (volunteer/lead): `seed-safety-01` threat/high/acknowledged `storeOriginal:true` with original; 02 harassment/medium/new; 03 other/low/resolved. Existing `(createdBy, clientId)` updated.
-- Prints inserted/existing counts; closes DB. Idempotent apart from the user/password/note caveats above.
+- Users (insert `onConflictDoNothing` on email, then fetch): `Demo Volunteer <volunteer@campbridge.local>` password `demo1234` role `volunteer`; `Demo Lead <lead@campbridge.local>` password `lead1234` role `team_lead`; `Nusrat Jahan <nusrat@campbridge.local>` password `lead1234` role `team_lead`; `Amina Khatun <amina@campbridge.local>` and `Rafiq Hasan <rafiq@campbridge.local>`, both password `demo1234` role `volunteer`. **Caveat:** existing users' passwords/roles are not reset by re-seeding.
+- 12 service points upserted by unique `name`: the original 10 (Health Post, Tent Point A, Food Distribution Point, WASH Point, CFM Desk, Protection Desk, Mobile Health Clinic, Community Kitchen, Hygiene Promotion Point, Women and Girls Safe Space) plus Block D Health Point and Community Feedback Kiosk.
+- 18 cases `seed-case-01`…`seed-case-18` across 5 users with story threads (storm/shelter, health/fever/referrals, food, WASH, protection, other), mixed statuses/urgencies/sources/AI flags, contact fields, `lastContactedAt`, and `nextContactAt` (including one overdue); relative timestamps create realistic stale/recent cases. Existing `(createdBy, clientId)` rows are updated in place; otherwise inserted.
+- 25 case notes across the storyline cases; deduped by exact `(caseId, userId, note)` — changing note text in seed can insert a duplicate.
+- 7 safety reports `seed-safety-01`…`07` covering all six statuses (`new`, `acknowledged`, `in_progress`, `needs_follow_up`, `resolved`, `safe`), mixed incident types/urgencies, assignments, `needsFollowUp`, two response checklists, and one stored-original volunteer report. Existing `(createdBy, clientId)` updated.
+- Seed timeline events: 83 `case_events` (created/assigned/status/contact/note) and 20 `safety_events` (created/assigned/status/follow-up/checklist). Each run deletes only events with `details = {"seeded":true}` and reinserts fresh relative timestamps; user-created events are untouched.
+- Prints inserted/existing counts (plus points/events totals); closes DB. Idempotent apart from the user/password/note caveats above.
 
 ## API reference
 

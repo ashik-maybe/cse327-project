@@ -157,9 +157,12 @@ Demo seed (requires `SEED_DEMO=1`): `bun run db:seed` or compose `exec -e SEED_D
 | Role | Email | Password |
 |---|---|---|
 | Volunteer | `volunteer@campbridge.local` | `demo1234` |
+| Volunteer | `amina@campbridge.local` | `demo1234` |
+| Volunteer | `rafiq@campbridge.local` | `demo1234` |
 | Team lead | `lead@campbridge.local` | `lead1234` |
+| Team lead | `nusrat@campbridge.local` | `lead1234` |
 
-Seed contents: 2 users; 10 service points; 10 cases (mixed categories/urgency/status/source/AI flags, some stale/owned by lead/unassigned, 7 case notes); 3 safety reports (one volunteer report with stored original, one harassment report, one lead resolved report). Seed idempotency caveats (existing user passwords/roles not reset; notes matched by exact text) are in [02-backend.md](02-backend.md#seed-srcdbseedts).
+Seed contents: 5 users (Demo Lead, Nusrat Jahan, Demo Volunteer, Amina Khatun, Rafiq Hasan); 12 service points; 18 cases across shelter/health/food/WASH/protection/other with contact details, stale/overdue/recent states and varied assignees; 25 case notes; 83 case timeline events; 7 safety reports covering all statuses with checklists/assignments; 20 safety timeline events. Additional teammate accounts are for assignment/admin realism; the two primary demo logins stay `volunteer@campbridge.local` and `lead@campbridge.local`. Seed idempotency caveats (existing user passwords/roles not reset; notes matched by exact text; seed-marked events refreshed) are in [02-backend.md](02-backend.md#seed-srcdbseedts).
 
 Demo login shortcut buttons only appear when the frontend was built/dev-started with `NEXT_PUBLIC_DEMO_LOGIN=true` (`dev.sh` sets it; compose/Containerfile default false).
 

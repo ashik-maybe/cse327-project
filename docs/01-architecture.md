@@ -166,7 +166,7 @@ bun run frontend:dev     # http://localhost:3000 (next dev)
 
 Or `./dev.sh` (requires podman + bun): checks ports 3000/4000, parses `.env` as data, starts `db`, waits for Postgres, runs migrate + seed (default `SEED_DEMO=1`), starts backend and frontend, waits for health, and stops everything (including the DB container; volume preserved) on exit. `./dev.sh --local-ai` also starts `llama-server` and `whisper-server` on loopback and stops both on exit.
 
-Demo accounts (seeded only when `SEED_DEMO=1`): `volunteer@campbridge.local / demo1234` and `lead@campbridge.local / lead1234`. Demo login shortcut buttons require frontend build flag `NEXT_PUBLIC_DEMO_LOGIN=true` (`dev.sh` defaults it to true; compose/Containerfile default false).
+Demo accounts (seeded only when `SEED_DEMO=1`): `volunteer@campbridge.local / demo1234` and `lead@campbridge.local / lead1234`, plus additional seeded teammates (see [05-operations.md](05-operations.md#demo-walkthrough-and-credentials)). Demo login shortcut buttons require frontend build flag `NEXT_PUBLIC_DEMO_LOGIN=true` (`dev.sh` defaults it to true; compose/Containerfile default false).
 
 Verification commands: `bun run verify` (shared/backend/frontend typecheck, backend `bun test src`, frontend `bun test`, frontend lint); backend integration `cd apps/backend && bun run test:integration` (needs Postgres test DB); `bun run smoke`; `bun run e2e:api`. See [05-operations.md](05-operations.md) for prerequisites and details.
 
