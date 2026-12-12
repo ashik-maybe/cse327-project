@@ -849,7 +849,7 @@ export default function NewCasePage() {
               {recordingSupported === false && recordingUnavailableReason ? ` ${recordingUnavailableReason}` : ""}
             </p>
             {aiConfigured === false ? (
-              <p className="text-amber-700 dark:text-amber-300">{t("cases_new.ai_not_configured_note")}</p>
+              <p className="text-warning">{t("cases_new.ai_not_configured_note")}</p>
             ) : null}
           </div>
           <div className="space-y-1.5">
@@ -1052,7 +1052,7 @@ export default function NewCasePage() {
                 <span className="text-xs text-muted-foreground">{t("cases_new.provider")}: {aiResult.provider}</span>
               </div>
               {aiResult.provider === "fallback" ? (
-                <p className="text-xs text-amber-700 dark:text-amber-300">{t("cases_new.fallback_note")}</p>
+                <p className="text-xs text-warning">{t("cases_new.fallback_note")}</p>
               ) : null}
               <dl className="grid gap-2 text-xs sm:grid-cols-2">
                 <div className="sm:col-span-2">
@@ -1300,7 +1300,7 @@ export default function NewCasePage() {
               )}
 
               {queued && pendingAttachments.length > 0 ? (
-                <p className="text-xs text-amber-700 dark:text-amber-300">{t("cases_new.queued_attachments_note")}</p>
+                <p className="text-xs text-warning">{t("cases_new.queued_attachments_note")}</p>
               ) : null}
 
               {attachmentError ? (

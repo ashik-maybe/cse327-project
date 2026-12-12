@@ -182,7 +182,7 @@ Implemented in code:
 - Service points: list/CRUD/soft-delete, lead-only mutations, map UI + manage UI.
 - Dashboard summaries by role.
 - AI: intake/triage/anonymize/follow-up, sample fixtures, cloud→local text failover with cooldown, cloud audio→Whisper fallback, deterministic keyword fallback, prompt wrapper/output validation, local llama.cpp/whisper mise tasks.
-- Frontend: all routes above, offline Dexie queues + replay + failed-sync UI, service worker/PWA/offline page/bounded tile cache/local notifications groundwork, map, voice capture, full EN/BN UI dictionary (668/668 keys), a11y patterns, dark/light theme.
+- Frontend: all routes above, offline Dexie queues + replay + failed-sync UI, service worker/PWA/offline page/bounded tile cache/local notifications groundwork, map, voice capture, full EN/BN UI dictionary (670/670 keys), a11y patterns, dark/light theme.
 - Ops: two container images, compose stack, `dev.sh`, scripts (smoke/e2e/backup/restore), CI verify + containers jobs.
 
 Declared test inventory (static `test(` declarations, not execution results):
@@ -224,7 +224,7 @@ Separate current repo facts from historical session notes:
 ### Historical proof notes (dated; not current claims)
 
 - **2026-12-04 local session** (old release-proof doc; branch `feat/voice-map-ux`, uncommitted working changes at the time): reported PASS for `cd apps/backend && bun run typecheck`, `cd apps/backend && bun test src` (32 pass, 0 fail, 7 files), `cd apps/frontend && bun run typecheck`, `cd apps/frontend && bun test` (23 pass, 0 fail, 4 files), `cd apps/frontend && bun run lint`. Those counts are historical and stale (current declared: backend 114/11, frontend 30/5). Same session explicitly reported **NOT RUN**: DB-backed integration tests (local Postgres not running), full compose stack smoke, `scripts/smoke.sh`, `scripts/e2e-release.mjs` against a live backend, real browser voice flow, real remote AI audio, mobile browser map interaction, offline queue replay in a browser, backup/restore drill, migration apply on clean/real DB. Old status doc lines calling compose boot / DB integration / migration apply "not verified" were superseded by the current CI config, but no run log is stored in the repo.
-- **2026-12-09 local note** (old status doc): i18n coverage extended, notifications groundwork added, `scripts/e2e-release.mjs` added and syntax-checked; no live smoke/e2e run in that session. Current code now has 668/668 EN/BN keys and API script present.
+- **2026-12-09 local note** (old status doc): i18n coverage extended, notifications groundwork added, `scripts/e2e-release.mjs` added and syntax-checked; no live smoke/e2e run in that session. Current code now has 670/670 EN/BN keys and API script present.
 
 Still **not proven by repo evidence** (must be verified manually/infra before launch):
 - Live remote AI calls (Gemini/OpenAI/local llama/Whisper) with real keys/audio.

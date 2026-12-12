@@ -1,13 +1,13 @@
 import type { ServicePointRecord } from "@/lib/api"
 
 export const SERVICE_CATEGORY_META: Record<string, { label: string; labelBn: string; color: string }> = {
-  cfm_desk: { label: "CFM desk", labelBn: "CFM ডেস্ক", color: "#2563eb" },
-  health_post: { label: "Health post", labelBn: "স্বাস্থ্যকেন্দ্র", color: "#dc2626" },
-  shelter_focal_point: { label: "Shelter focal point", labelBn: "আশ্রয় কেন্দ্র", color: "#16a34a" },
-  wash_point: { label: "WASH point", labelBn: "WASH পয়েন্ট", color: "#0891b2" },
-  food_distribution: { label: "Food distribution", labelBn: "খাদ্য বিতরণ", color: "#d97706" },
-  protection_desk: { label: "Protection desk", labelBn: "সুরক্ষা ডেস্ক", color: "#7c3aed" },
-  women_safe_space: { label: "Women & girls safe space", labelBn: "নারী ও কিশোরী নিরাপদ স্থান", color: "#db2777" },
+  cfm_desk: { label: "CFM desk", labelBn: "CFM ডেস্ক", color: "#1E40AF" },
+  health_post: { label: "Health post", labelBn: "স্বাস্থ্যকেন্দ্র", color: "#B91C1C" },
+  shelter_focal_point: { label: "Shelter focal point", labelBn: "আশ্রয় কেন্দ্র", color: "#137333" },
+  wash_point: { label: "WASH point", labelBn: "WASH পয়েন্ট", color: "#0E7490" },
+  food_distribution: { label: "Food distribution", labelBn: "খাদ্য বিতরণ", color: "#A64B08" },
+  protection_desk: { label: "Protection desk", labelBn: "সুরক্ষা ডেস্ক", color: "#7C3AED" },
+  women_safe_space: { label: "Women & girls safe space", labelBn: "নারী ও কিশোরী নিরাপদ স্থান", color: "#BE185D" },
 }
 
 export function categoryLabel(category: string, locale?: string) {

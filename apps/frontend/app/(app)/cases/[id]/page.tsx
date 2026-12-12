@@ -425,7 +425,7 @@ export default function CaseDetailPage() {
                 </p>
               ) : null}
               {statusMutation.data?.queued === true ? (
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
+                <p className="text-xs font-medium text-warning" role="status">
                   {t("cases_new.queued_default")}
                 </p>
               ) : null}
@@ -452,7 +452,7 @@ export default function CaseDetailPage() {
               <Field label={t("cases_new.next_contact_due")}>
                 <span className="inline-flex flex-wrap items-center gap-2">
                   <span>{item.nextContactAt ? formatDateTime(item.nextContactAt, locale) : t("cases_detail.not_set")}</span>
-                  {overdue ? <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">{t("cases_detail.overdue")}</span> : null}
+                  {overdue ? <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">{t("cases_detail.overdue")}</span> : null}
                 </span>
               </Field>
               <Field label={t("cases_detail.last_contacted")}>{item.lastContactedAt ? formatDateTime(item.lastContactedAt, locale) : t("cases_detail.not_set")}</Field>
@@ -523,7 +523,7 @@ export default function CaseDetailPage() {
                   </p>
                 ) : null}
                 {assignMutation.data?.queued === true ? (
-                  <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
+                  <p className="text-xs font-medium text-warning" role="status">
                     {t("cases_new.queued_default")}
                   </p>
                 ) : null}
@@ -568,9 +568,9 @@ export default function CaseDetailPage() {
                 </p>
               ) : null}
               {nextContactMutation.data?.queued === true ? (
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">{t("cases_new.queued_default")}</p>
+                <p className="text-xs font-medium text-warning" role="status">{t("cases_new.queued_default")}</p>
               ) : null}
-              {overdue ? <p className="text-xs font-medium text-amber-700 dark:text-amber-300">{t("cases_detail.overdue_note")}</p> : null}
+              {overdue ? <p className="text-xs font-medium text-warning">{t("cases_detail.overdue_note")}</p> : null}
             </div>
 
             <div className="space-y-2">
@@ -590,7 +590,7 @@ export default function CaseDetailPage() {
                 </p>
               ) : null}
               {markContactedMutation.data?.queued === true ? (
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-300" role="status">{t("cases_new.queued_default")}</p>
+                <p className="text-xs font-medium text-warning" role="status">{t("cases_new.queued_default")}</p>
               ) : null}
             </div>
 

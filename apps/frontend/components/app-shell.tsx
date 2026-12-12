@@ -7,6 +7,7 @@ import { SignOut, FirstAid } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { LoadingState, OfflineBadge } from "@/components/states"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { LanguageToggle } from "@/components/language-toggle"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { DesktopNav, MobileNav } from "@/components/app-nav"
 import { useAuth } from "@/lib/auth"
@@ -101,7 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {!isOnline ? <OfflineBadge /> : null}
             {pendingCount > 0 ? (
               <span
-                className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
+                className="inline-flex items-center rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning"
                 role="status"
                 aria-atomic="true"
                 aria-label={`${pendingCount} ${t("shell.pending")} — ${t("shell.pending_explained")}`}
@@ -112,6 +113,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="mr-1 hidden rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground sm:inline">
               {roleLabel(user.role)}
             </span>
+            <LanguageToggle />
             <ThemeToggle />
             <Button
               variant="ghost"

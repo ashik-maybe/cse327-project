@@ -45,7 +45,7 @@ export function ErrorState({ title, description, action }: StateProps) {
 export function OfflineBadge() {
   const { t } = useI18n()
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
       <WifiSlash className="size-3.5" aria-hidden />
       {t("shell.offline")}
     </span>

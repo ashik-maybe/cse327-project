@@ -148,7 +148,7 @@ Public registration always creates `volunteer`; role escalation is lead-only via
 
 - Offline queues use Dexie/IndexedDB (`campbridge`), scoped by `ownerId`: case creates (`pendingCases`), case updates (`pendingUpdates`), and `mark_contacted` actions (`pendingCaseActions`), plus `failedSync`. Replay is single-flight and cross-tab locked (`navigator.locks`), relies on backend `clientId` idempotency, pauses on network/401/429/5xx, and moves permanent 4xx to `failedSync` with retry/dismiss in the app shell. Safety creation and attachments are not queued; updates are last-write-wins.
 - Service worker (`campbridge-v6`, registered only in production) precaches `/offline`, uses network-first navigations, never caches `/api`, caches static assets, and best-effort caches up to 120 previously viewed OSM tiles in `campbridge-map-tiles-v2`.
-- Locale is `en` or `bn`, custom dictionary in `lib/i18n.tsx` with **668 keys per locale and zero missing keys**, persisted to localStorage + `campbridge.locale` cookie (SSR `<html lang>`), with `Intl` helpers for numbers/plurals/dates.
+- Locale is `en` or `bn`, custom dictionary in `lib/i18n.tsx` with **670 keys per locale and zero missing keys**, persisted to localStorage + `campbridge.locale` cookie (SSR `<html lang>`), with `Intl` helpers for numbers/plurals/dates.
 
 ## Local dev quickstart
 

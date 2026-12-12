@@ -21,7 +21,7 @@ const CAMP_CENTER: [number, number] = [21.1952, 92.1523]
 function markerIcon(color: string, selected = false) {
   const dot = selected ? 24 : 18
   const hit = 44
-  const border = selected ? "3px solid #111827" : "2px solid #fff"
+  const border = selected ? "3px solid #1E3A8A" : "2px solid #fff"
 
   return L.divIcon({
     className: "",

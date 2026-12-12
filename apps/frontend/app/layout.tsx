@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   // Light-mode primary token (oklch(0.45 0.13 40) in globals.css :root)
-  themeColor: "#8e3510",
+  themeColor: "#1E40AF",
 }
 
 const sourceSans3Heading = Source_Sans_3({subsets:['latin'],variable:'--font-heading'});
