@@ -199,7 +199,6 @@ Known limitations and risks grounded in code:
 - Forced-reset allowlist omits GitHub OAuth start/callback (`app.ts:47-56`), so forced-reset users hit 403 `PASSWORD_RESET_REQUIRED` on GitHub sign-in.
 - `PATCH /api/cases/:id` Elysia TypeBox schema lacks nullable for `assignedTo` while shared Zod/frontend use `null` to unassign; runtime behavior of JSON `null` through TypeBox is **unverified** — test before relying on unassign.
 - `GET /api/ready` reports `ai:"configured"` when only a local text tier exists (no audio capability); label means any remote/local tier configured.
-- Frontend new-case AI panel probes `/api/health` (no `ai` field) and checks `h.ai === "configured"`, so its "AI not configured" note appears on successful health responses even when AI is configured; `/api/ready` is the endpoint with real AI status fields.
 - Enum columns have no SQL CHECK constraints; correctness relies on shared Zod + contract-drift tests.
 - Audit coverage is selective (export, OAuth, password resets, user admin); notes/safety/case edits/attachments are not audit-logged.
 - Attachment files are local disk/volume only; `backup-db.sh` does not back them up.

@@ -334,8 +334,15 @@ export const dashboardApi = {
 }
 
 export const healthApi = {
-  get: () => get<{ status: string; db?: string; ai?: "configured" | "fallback" }>("/health"),
-  ready: () => get<{ status: string; db: "up" | "down"; ai: "configured" | "fallback" }>("/ready"),
+  get: () => get<{ status: string }>("/health"),
+  ready: () =>
+    get<{
+      status: string
+      db: "up" | "down"
+      ai: "configured" | "fallback"
+      aiMode?: "auto" | "remote" | "fallback"
+      aiMissing?: string[]
+    }>("/ready"),
 }
 
 export const safetyApi = {

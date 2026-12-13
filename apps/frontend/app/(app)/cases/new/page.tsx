@@ -358,7 +358,7 @@ export default function NewCasePage() {
   }, [t])
 
   useEffect(() => {
-    void healthApi.get()
+    void healthApi.ready()
       .then((h) => setAiConfigured(h.ai === "configured"))
       .catch(() => setAiConfigured(null))
   }, [])
