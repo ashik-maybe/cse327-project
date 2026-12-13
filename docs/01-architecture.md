@@ -63,7 +63,7 @@ campbridge/                      Bun workspace root (packageManager bun@1.4.5)
 ├── packages/shared/             @campbridge/shared: enums, types, Zod schemas (source TS, no build)
 ├── scripts/                     smoke.sh, e2e-release.mjs, backup-db.sh, restore-db.sh
 ├── .github/workflows/verify.yml CI: verify + containers jobs
-├── docs/                        these 5 consolidated docs
+├── docs/                        5 consolidated guides + screenshots/ for README captures
 ├── dev.sh                       local launcher (podman db + migrate/seed + backend + frontend)
 ├── podman-compose.yml           db/api/web stack
 ├── mise.toml                    llama.cpp / whisper.cpp / ffmpeg pins + local AI tasks

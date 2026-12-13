@@ -54,6 +54,64 @@ Seeded demo accounts:
 
 Demo seeding only runs when `SEED_DEMO=1`.
 
+## Screenshots
+
+<details open>
+<summary><strong>Dashboard</strong> — team overview, live counts, and case queue</summary>
+
+<img src="docs/screenshots/dashboard.png" alt="CampBridge dashboard with team overview statistics, case queue, and recent safety reports" width="800">
+
+</details>
+
+<details>
+<summary><strong>Bangla interface</strong> — full UI language toggle</summary>
+
+<img src="docs/screenshots/dashboard-bangla.png" alt="CampBridge dashboard with Bangla navigation and labels" width="800">
+
+</details>
+
+<details>
+<summary><strong>Dark theme</strong> — navy dark mode</summary>
+
+<img src="docs/screenshots/dashboard-dark.png" alt="CampBridge dashboard in dark theme" width="800">
+
+</details>
+
+<details>
+<summary><strong>AI case intake</strong> — Bangla note to English draft</summary>
+
+<img src="docs/screenshots/case-intake-ai.png" alt="New case form showing a Bangla note and an AI draft preview with provider remote" width="800">
+
+</details>
+
+<details>
+<summary><strong>Voice intake</strong> — audio transcription and draft</summary>
+
+<img src="docs/screenshots/voice-intake.png" alt="New case form after uploading audio, showing transcript and AI draft summary" width="800">
+
+</details>
+
+<details>
+<summary><strong>Case detail</strong> — follow-up suggestion, notes, and timeline</summary>
+
+<img src="docs/screenshots/case-detail.png" alt="Case detail page with AI follow-up suggestion and notes" width="800">
+
+</details>
+
+<details>
+<summary><strong>Safety report</strong> — anonymization with optional AI cleanup</summary>
+
+<img src="docs/screenshots/safety-anonymize.png" alt="Safety report form with redacted anonymized preview and AI cleanup enabled" width="800">
+
+</details>
+
+<details>
+<summary><strong>Service map</strong> — service points, categories, and directions</summary>
+
+<img src="docs/screenshots/map.png" alt="Service map showing categorized service point markers" width="800">
+
+</details>
+
 ## How to use
 
 - **Cases:** open **Cases** or **New case**. Type a Bangla note, upload or
