@@ -1,0 +1,36 @@
+FROM oven/bun:1.4.5
+WORKDIR /app
+
+# Workspace-aware install: root manifest + lockfile + the workspace manifests.
+COPY package.json bun.lock ./
+COPY packages/shared/package.json ./packages/shared/
+COPY apps/frontend/package.json ./apps/frontend/
+COPY apps/backend/package.json ./apps/backend/
+
+RUN bun install --frozen-lockfile
+
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+
+# Source last so editing the app does not invalidate the install layer.
+COPY packages/shared ./packages/shared
+COPY apps/backend ./apps/backend
+
+WORKDIR /app/apps/backend
+
+# Case-attachment uploads live here; in compose this path is a named
+# volume (api_uploads) so files survive container replacement.
+RUN mkdir -p /app/apps/backend/data/uploads/case-attachments && chown -R bun:bun /app/apps/backend/data
+
+# Only non-secret defaults are baked into the image. DATABASE_URL and
+# SESSION_SECRET must be supplied by the environment (compose does);
+# the app also fails closed on weak production secrets.
+ENV PORT=4000 \
+    CORS_ORIGIN=http://localhost:3000 \
+    AUTH_COOKIE_NAME=campbridge_session
+
+EXPOSE 4000
+
+USER bun
+
+# db:migrate takes a Postgres advisory lock, so concurrent boots are safe.
+CMD ["sh", "-c", "bun db:migrate && exec bun src/index.ts"]

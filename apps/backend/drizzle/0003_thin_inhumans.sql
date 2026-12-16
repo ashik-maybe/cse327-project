@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "service_points_name_unique" ON "service_points" USING btree ("name");

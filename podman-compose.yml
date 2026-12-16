@@ -1,0 +1,89 @@
+version: "3.8"
+services:
+  db:
+    image: docker.io/library/postgres:16.4-alpine
+    environment:
+      POSTGRES_USER: campbridge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campbridge}
+      POSTGRES_DB: campbridge
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campbridge -d campbridge"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+  api:
+    build:
+      context: .
+      dockerfile: apps/backend/Containerfile
+    ports:
+      - "4000:4000"
+    volumes:
+      - api_uploads:/app/apps/backend/data/uploads
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://campbridge:${POSTGRES_PASSWORD:-campbridge}@db:5432/campbridge}
+      PORT: "4000"
+      # local demo only; override for anything public
+      SESSION_SECRET: ${SESSION_SECRET:-campbridge-development-secret}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-campbridge_session}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      SEED_DEMO: ${SEED_DEMO:-0}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-10000}
+      AI_LOCAL_BASE_URL: ${AI_LOCAL_BASE_URL:-}
+      AI_LOCAL_API_KEY: ${AI_LOCAL_API_KEY:-}
+      AI_LOCAL_MODEL: ${AI_LOCAL_MODEL:-}
+      AI_LOCAL_TIMEOUT_MS: ${AI_LOCAL_TIMEOUT_MS:-120000}
+      WHISPER_BASE_URL: ${WHISPER_BASE_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:4000/api/auth/oauth/google/callback}
+      GOOGLE_AUTO_LINK_EXISTING_EMAIL: ${GOOGLE_AUTO_LINK_EXISTING_EMAIL:-false}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      FACEBOOK_REDIRECT_URI: ${FACEBOOK_REDIRECT_URI:-http://localhost:4000/api/auth/oauth/facebook/callback}
+      FACEBOOK_API_VERSION: ${FACEBOOK_API_VERSION:-v20.0}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_REDIRECT_URI: ${GITHUB_REDIRECT_URI:-http://localhost:4000/api/auth/oauth/github/callback}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:4000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+  web:
+    build:
+      context: .
+      dockerfile: apps/frontend/Containerfile
+      args:
+        BACKEND_URL: ${BACKEND_URL:-http://api:4000}
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-/api}
+        NEXT_PUBLIC_DEMO_LOGIN: ${NEXT_PUBLIC_DEMO_LOGIN:-false}
+    ports:
+      - "3000:3000"
+    environment:
+      AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-campbridge_session}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  db_data:
+  api_uploads:

@@ -1,0 +1,48 @@
+# Pin a bXXXX binary pre-release: llama.cpp's v1.1.1 release tag ships no
+# linux-x64 binaries, so mise's asset matching needs the build-tag pin.
+# whisper.cpp b4938 likewise ships linux-x64 binaries (whisper-bin-ubuntu-x64.tar.gz);
+# semver tags may not carry matching assets.
+[tools]
+"github:ggml-org/llama.cpp" = "b13361"
+"github:ggml-org/whisper.cpp" = "b4938"
+ffmpeg = "9.1.0"
+
+[tasks.download-llama-model]
+description = "Download the local LLM model to ~/.cache/campbridge-ai"
+run = """
+set -eu
+mkdir -p "$HOME/.cache/campbridge-ai"
+curl -L --fail --retry 3 -o "$HOME/.cache/campbridge-ai/qwen2.5-1.5b-instruct-q4_k_m.gguf.tmp" "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+mv "$HOME/.cache/campbridge-ai/qwen2.5-1.5b-instruct-q4_k_m.gguf.tmp" "$HOME/.cache/campbridge-ai/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+sha256sum "$HOME/.cache/campbridge-ai/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+"""
+
+[tasks.serve-local-ai]
+description = "Serve the local LLM via llama-server on 127.0.0.1:8080"
+run = """
+exec llama-server -m "$HOME/.cache/campbridge-ai/qwen2.5-1.5b-instruct-q4_k_m.gguf" --host 127.0.0.1 --port 8080 -c 4096 -t 4 --alias campbridge-local
+"""
+
+# WARNING: exposes an UNAUTHENTICATED local LLM server to the LAN (0.0.0.0).
+# Use only for containerized dev on trusted networks; prefer serve-local-ai otherwise.
+[tasks.serve-local-ai-exposed]
+description = "Serve the local LLM via llama-server on 0.0.0.0:8080 (LAN-exposed, for containerized dev)"
+run = """
+exec llama-server -m "$HOME/.cache/campbridge-ai/qwen2.5-1.5b-instruct-q4_k_m.gguf" --host 0.0.0.0 --port 8080 -c 4096 -t 4 --alias campbridge-local
+"""
+
+[tasks.download-whisper-model]
+description = "Download the local Bangla Whisper model to ~/.cache/campbridge-ai"
+run = """
+set -eu
+mkdir -p "$HOME/.cache/campbridge-ai"
+curl -L --fail --retry 3 -o "$HOME/.cache/campbridge-ai/ggml-model-q4_0.bin.tmp" "https://huggingface.co/SayedShaun/bengali-whisper-medium-ggml/resolve/main/ggml-model-q4_0.bin"
+mv "$HOME/.cache/campbridge-ai/ggml-model-q4_0.bin.tmp" "$HOME/.cache/campbridge-ai/ggml-model-q4_0.bin"
+sha256sum "$HOME/.cache/campbridge-ai/ggml-model-q4_0.bin"
+"""
+
+[tasks.serve-whisper]
+description = "Serve the local Whisper STT via whisper-server on 127.0.0.1:8081"
+run = """
+exec whisper-server --model "$HOME/.cache/campbridge-ai/ggml-model-q4_0.bin" --host 127.0.0.1 --port 8081 -l bn -t 4
+"""

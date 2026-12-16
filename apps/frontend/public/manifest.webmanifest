@@ -1,0 +1,19 @@
+{
+  "name": "CampBridge",
+  "short_name": "CampBridge",
+  "description": "CampBridge field coordination app",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EFF6FF",
+  "theme_color": "#1E40AF",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    }
+  ]
+}
