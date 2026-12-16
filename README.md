@@ -6,57 +6,15 @@ It covers case intake and follow-up, anonymized safety reports, a service
 map, offline queues, English/Bangla UI, optional AI, and optional Google,
 Facebook, and GitHub sign-in.
 
-## Quick start
+## Video walkthrough
 
-Requires Bun 1.4.5 and Podman.
+[![Watch the CampBridge workflow demo on YouTube](https://img.youtube.com/vi/w9JC2K6zRp4/hqdefault.jpg)](https://youtu.be/w9JC2K6zRp4)
 
-```bash
-bun install
-cp .env.example .env
-./dev.sh
-```
-
-`./dev.sh` starts PostgreSQL, applies migrations, seeds demo data, and runs
-the backend and frontend. Press `Ctrl+C` to stop all of them, including the
-database container; the database volume is preserved.
-
-With `mise` installed, `./dev.sh --local-ai` also starts local llama.cpp and
-Whisper on `127.0.0.1:8080` / `127.0.0.1:8081` and stops both on exit:
-
-```bash
-mise install
-mise run download-llama-model
-mise run download-whisper-model
-./dev.sh --local-ai
-```
-
-Run `./dev.sh --help` for options. Root shortcuts: `bun run dev` runs
-`./dev.sh`, and `bun run dev:local-ai` runs `./dev.sh --local-ai`. For a manual
-start, run each step yourself:
-
-```bash
-podman compose -f podman-compose.yml up -d db
-bun run db:migrate
-SEED_DEMO=1 bun run db:seed
-# terminal 1
-bun run backend:dev
-# terminal 2
-bun run frontend:dev
-```
-
-Open <http://localhost:3000> (the API runs at <http://localhost:4000>).
-Seeded demo accounts:
-
-| Role | Email | Password |
-|---|---|---|
-| Team lead | `lead@campbridge.local` | `lead1234` |
-| Volunteer | `volunteer@campbridge.local` | `demo1234` |
-
-Demo seeding only runs when `SEED_DEMO=1`.
+*YouTube video (5½ min) — opens on YouTube.*
 
 ## Screenshots
 
-<details open>
+<details>
 <summary><strong>Dashboard</strong> — team overview, live counts, and case queue</summary>
 
 <img src="docs/screenshots/dashboard.png" alt="CampBridge dashboard with team overview statistics, case queue, and recent safety reports" width="800">
@@ -111,6 +69,54 @@ Demo seeding only runs when `SEED_DEMO=1`.
 <img src="docs/screenshots/map.png" alt="Service map showing categorized service point markers" width="800">
 
 </details>
+
+## Quick start
+
+Requires Bun 1.4.5 and Podman.
+
+```bash
+bun install
+cp .env.example .env
+./dev.sh
+```
+
+`./dev.sh` starts PostgreSQL, applies migrations, seeds demo data, and runs
+the backend and frontend. Press `Ctrl+C` to stop all of them, including the
+database container; the database volume is preserved.
+
+With `mise` installed, `./dev.sh --local-ai` also starts local llama.cpp and
+Whisper on `127.0.0.1:8080` / `127.0.0.1:8081` and stops both on exit:
+
+```bash
+mise install
+mise run download-llama-model
+mise run download-whisper-model
+./dev.sh --local-ai
+```
+
+Run `./dev.sh --help` for options. Root shortcuts: `bun run dev` runs
+`./dev.sh`, and `bun run dev:local-ai` runs `./dev.sh --local-ai`. For a manual
+start, run each step yourself:
+
+```bash
+podman compose -f podman-compose.yml up -d db
+bun run db:migrate
+SEED_DEMO=1 bun run db:seed
+# terminal 1
+bun run backend:dev
+# terminal 2
+bun run frontend:dev
+```
+
+Open <http://localhost:3000> (the API runs at <http://localhost:4000>).
+Seeded demo accounts:
+
+| Role | Email | Password |
+|---|---|---|
+| Team lead | `lead@campbridge.local` | `lead1234` |
+| Volunteer | `volunteer@campbridge.local` | `demo1234` |
+
+Demo seeding only runs when `SEED_DEMO=1`.
 
 ## How to use
 
